@@ -1,0 +1,43 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.iml
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build output
+dist/
+build/
+out/
+target/
+bin/
+obj/
+.next/
+
+# Logs, test output and local databases
+*.log
+coverage/
+*.sqlite
+*.sqlite3
+*.db
+
+# User uploads created while running the application locally
+uploads/
