@@ -56,4 +56,4 @@ To be written with the first runnable version: prerequisites, installation, conf
 
 ## Team
 
-Service Seven has seven members in these roles: project manager, business analyst, analysis and research, system architect, back-end developer, front-end developer and UX/UI designer, finance analyst and QA engineer.
+Service Seven has seven members in these roles: project manager, business analyst, QA / test engineer, system architect, back-end developer, front-end developer and UX/UI designer, value / finance analyst.
