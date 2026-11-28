@@ -31,7 +31,7 @@ export default function App() {
               <Route path="/browse" element={<ComingSoon title="Browse items" />} />
               <Route path="/report-lost" element={<ReportLost />} />
               <Route path="/my-claims" element={<ComingSoon title="My claims" />} />
-
+               <Route path="/notifications" element={<ComingSoon title="Notifications" />} />
               <Route element={<RequireAuth roles={['officer', 'admin']} />}>
                 <Route path="/staff" element={<ComingSoon title="Staff dashboard" />} />
                 <Route path="/staff/claims" element={<ComingSoon title="Claims to review" />} />
