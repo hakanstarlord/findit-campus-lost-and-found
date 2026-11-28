@@ -1,6 +1,7 @@
 # System Architecture & Technology Stack — FindIt
 
-**Owner:** Enes Şaduman (System Architect)  
+**Task:** 3.2.1 Architecture diagram and technology stack  
+**Author:** Enes Şaduman (System Architect)  
 **Related Issue:** Refs #4  
 
 ---
@@ -33,7 +34,7 @@ graph TD
     end
 
     ReactApp <-->|"HTTPS / JSON (REST API)"| FastAPI
-    FastAPI <-->|"SQL / ORM"| MySQL
+    FastAPI <-->|"SQL"| MySQL
 ```
 
 ---
@@ -49,27 +50,30 @@ graph TD
 
 ### 2.2 Application Layer (Backend)
 * **Selected Stack:** Python 3 + FastAPI
-* **Justification:** FastAPI offers rapid REST API development, automatic request/response validation via Pydantic, and built-in interactive OpenAPI/Swagger documentation (`/docs`), allowing frontend and backend developers to integrate seamlessly within a tight schedule.
+* **Justification:** FastAPI offers rapid REST API development, automatic request/response validation via Pydantic, and built-in interactive OpenAPI/Swagger documentation (`/docs`), allowing frontend and backend developers to integrate seamlessly across our 3 sprints (12-day development plan).
 * **Considered Alternatives:**
   * *Node.js + Express:* Strong ecosystem, but Python + FastAPI requires less boilerplate code and provides native schema validation out of the box.
-  * *Java Spring Boot:* Enterprise-grade, but overly heavy configuration overhead for a 1-week sprint.
+  * *Java Spring Boot:* Enterprise-grade, but overly heavy configuration overhead for a 12-day (3-sprint) project timeline.
 
 ### 2.3 Data Persistence Layer (Database)
 * **Selected Stack:** MySQL (Relational Database)
 * **Justification:** Campus lost-and-found workflows require strict relational integrity between users, reported items, ownership claims, and handover logs. Additionally, the team already has active hands-on experience with MySQL, eliminating any learning curve risk.
 * **Considered Alternatives:**
   * *MongoDB (NoSQL):* Flexible schema, but lacks native multi-table relational constraints needed for claim verification and audit trails, and introduces unnecessary learning overhead.
-  * *SQLite:* Easy for local testing, but unsuitable for concurrent multi-user cloud deployment.
+  * *SQLite:* Easy for local testing, but unsuitable for concurrent multi-user deployment.
 
 ### 2.4 Deployment & Runtime Environment
-* **Selected Strategy:** Localhost Development + Cloud PaaS Demo (Vercel for Frontend, Render/Railway for Backend & MySQL)
-* **Justification:** Team members develop and test independently on local machines using seed data via GitHub. For the final presentation and 2-minute demo video, the frontend is hosted on Vercel and the FastAPI + MySQL backend is deployed to a free cloud PaaS instance, providing a single live public URL.
+* **Selected Strategy:** Localhost Development + Planned Cloud PaaS Demo (Vercel for Frontend; Railway trial / cloud hosting for Backend & MySQL, with Localhost fallback for the live demo)
+* **Justification:** Team members develop and test independently on local machines using seed data via GitHub. For the final presentation and 2-minute demo video, cloud deployment (Vercel + Railway) is planned; if trial limits restrict database hosting, the live demonstration will run reliably from a configured localhost environment.
 * **Considered Alternatives:**
-  * *Localhost-only execution:* Zero deployment effort, but prevents live multi-device testing during the in-class presentation.
-  * *Manual VPS / Docker Swarm setup:* High control, but unnecessary DevOps overhead for the project timeline.
+  * *Render Free Tier (All-in-One):* Considered initially, but Render's free tier only supports PostgreSQL rather than MySQL.
+  * *Manual VPS / Docker Swarm setup:* High control, but unnecessary DevOps overhead for the 12-day project schedule.
 
 ---
 
 ## 3. Security & KVKK Data Privacy Considerations
-* **Authentication & Role-Based Access Control (RBAC):** Separate permissions for standard students/staff (report/claim items) and campus security/admin personnel (approve handovers, moderate listings).
-* **KVKK Compliance (Personal Data Protection):** Lost items such as student IDs, wallets, or credit cards often contain sensitive personal data. Public item listings mask sensitive fields (e.g., blurred photos or hidden ID numbers), revealing full details only to authorized staff during physical handover verification.
+* **Authentication & Role-Based Access Control (RBAC):** Three distinct system access levels aligned with the database schema:
+  * **Standard Users (`student` and `staff`):** Report lost/found items, view public listings, and submit ownership claims.
+  * **Duty Officer (`officer`):** Verify ownership proofs, approve/reject claims, and record physical handovers.
+  * **System Administrator (`admin`):** Manage system categories, campus locations, and user account settings.
+* **KVKK Compliance (Personal Data Protection):** Lost items under sensitive categories (such as ID cards, student cards, or wallets) often contain personal data. Public item listings hide photos and sensitive identification numbers from general view, revealing full details only to authorized duty officers (`officer`) during physical handover verification.
