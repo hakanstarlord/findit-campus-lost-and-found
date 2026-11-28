@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: #8B5E3C;
+  --color-sand: #E8DCCB;
+  --color-page: #F5EFE6;
+  --color-card: #FFFDF9;
+  --color-line: #E5DACB;
+  --color-ink: #3E2C23;
+  --color-muted: #7A6A5E;
+}
+
+body {
+  @apply bg-page text-ink font-sans;
+}
