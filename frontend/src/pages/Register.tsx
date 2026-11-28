@@ -35,7 +35,6 @@ export default function Register() {
       <form onSubmit={submit} className="mt-8 flex flex-col gap-4">
         <div><label className={label}>Full name</label><input required className={input} placeholder="e.g. Ayşe Yılmaz" value={f.name} onChange={set('name')} /></div>
         <div><label className={label}>University email</label><input type="email" required className={input} placeholder="name@university.edu.tr" value={f.email} onChange={set('email')} /></div>
-        <div><label className={label}>Student / staff ID</label><input required className={input} placeholder="e.g. 2021123456" value={f.studentId} onChange={set('studentId')} /></div>
         <div className="grid grid-cols-2 gap-4">
           <div><label className={label}>Password</label><input type="password" required className={input} placeholder="••••••••" value={f.password} onChange={set('password')} /></div>
           <div><label className={label}>Confirm password</label><input type="password" required className={input} placeholder="••••••••" value={f.confirm} onChange={set('confirm')} /></div>
