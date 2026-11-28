@@ -4,17 +4,17 @@ FindIt is a web application for reporting and recovering lost items on campus. S
 
 Term project for SWE307 Software Systems Analysis and Design (fall 2026), team **Service Seven**.
 
-> **Status:** project setup. The technology stack has not been chosen yet. This README is updated when it is.
+> **Status:** In development. The initial database schema, sample data, ER diagram and backend API have been implemented. Authentication, matching, claims, notifications and other planned features are still under development.
 
 ## Planned scope
 
 Draft. The scope is fixed when the requirements analysis is finished.
 
-1. Registration and login with three roles: user, lost-and-found officer, administrator
+1. Registration and login with three roles: user (student or staff), lost-and-found officer, administrator
 2. Lost item reports: category, color, brand, location, date, description, photo
 3. Found item reports; the officer checks the item into storage and prints a QR label
 4. Search and filtering by category, location and date
-5. Rule-based matching of lost reports and found items, with e-mail notification
+5. Rule-based matching of lost reports and found items, with in-app notification (e-mail optional)
 6. Ownership claims with distinguishing features as proof
 7. Claim verification and handover, recorded by the officer with a QR scan
 8. Retention handling for unclaimed items: donate, dispose or hand to the authorities
@@ -22,18 +22,309 @@ Draft. The scope is fixed when the requirements analysis is finished.
 
 Out of scope: image recognition, native mobile app, university single sign-on, SMS, multiple campuses, payments.
 
+## Technology stack
+
+- Backend: Python and FastAPI
+- Database: MySQL
+- Database design: MySQL Workbench
+- API documentation and testing: Swagger UI
+- Frontend: React + TypeScript (Vite, Tailwind CSS, React Router)
+- Version control: Git and GitHub
+
+For more information about the system architecture, see [Architecture Documentation](docs/architecture.md).
+
 ## Repository structure
 
-```
-docs/        design documents and diagrams that belong with the code
-README.md    this file
+```text
+backend/
+    main.py
+    database.py
+    schema.sql
+    seed.sql
+    requirements.txt
+    .env.example
+
+docs/
+    architecture.md
+    findit_erd.mwb
+    findit_erd.png
+
+README.md
+.gitignore
 ```
 
-Source folders are added when the technology stack is chosen.
+## Database design
+
+The FindIt database contains eight tables:
+
+| Table | Description |
+|---|---|
+| users | User accounts and roles |
+| categories | Item categories, retention periods and sensitivity settings |
+| locations | Standard campus locations and buildings |
+| items | Lost and found item reports |
+| matches | Potential matches and matching scores |
+| claims | Ownership claims and verification |
+| handovers | Records of completed item handovers |
+| notifications | In-app user notification records |
+
+The database supports:
+
+- Student, staff, officer and administrator roles
+- Standard location IDs
+- Predefined item colors
+- Brand information
+- Storage and shelf locations
+- Unique QR identifiers
+- Category-based retention periods
+- Sensitive category identification
+- Disposal outcomes for unclaimed items
+
+Student and staff are stored as separate database roles but belong to the same user role group in the planned application.
+
+The database ER diagram is available in the `docs/` folder.
 
 ## Getting started
 
-To be written with the first runnable version: prerequisites, installation, configuration and how to start the application.
+### Prerequisites
+
+Make sure the following tools are installed:
+
+- Python 3.10 or newer
+- MySQL Server 8.0 or newer
+- MySQL Workbench
+- Git
+
+### 1. Clone the repository
+
+Open a terminal and run:
+
+```bash
+git clone https://github.com/hakanstarlord/findit-campus-lost-and-found.git
+cd findit-campus-lost-and-found
+```
+
+### 2. Create a virtual environment
+
+Open the backend folder:
+
+```powershell
+cd backend
+```
+
+Create a Python virtual environment:
+
+```powershell
+python -m venv .venv
+```
+
+Activate it on Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+For macOS or Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+### 3. Install dependencies
+
+Run the following command from the backend folder:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+The required Python packages are:
+
+- fastapi
+- uvicorn
+- mysql-connector-python
+- python-dotenv
+
+### 4. Create the database
+
+Open MySQL Workbench and connect to your local MySQL server using an administrator account.
+
+Open and execute the following SQL files in order:
+
+1. `backend/schema.sql`
+2. `backend/seed.sql`
+
+The schema file creates the `findit_db` database and its eight tables.
+
+The seed file inserts sample categories, locations, users and lost and found items.
+
+#### Resetting an older development database
+
+If you already have an older version of the FindIt database, running `schema.sql` alone does not automatically update existing tables.
+
+For a local development database that does not contain important data, run the following command in MySQL Workbench:
+
+```sql
+DROP DATABASE IF EXISTS findit_db;
+```
+
+Then execute the following files again in order:
+
+1. `backend/schema.sql`
+2. `backend/seed.sql`
+
+**Warning:** Dropping the database permanently deletes all existing tables and data. Back up any important data before running this command. If existing data must be preserved, use a database migration instead.
+
+### 5. Create a MySQL user
+
+Run the following SQL commands in MySQL Workbench:
+
+```sql
+CREATE USER IF NOT EXISTS 'findit_user'@'localhost'
+IDENTIFIED BY 'YOUR_LOCAL_PASSWORD';
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON findit_db.*
+TO 'findit_user'@'localhost';
+```
+
+Replace `YOUR_LOCAL_PASSWORD` with a password of your choice before executing the commands.
+
+If the database user already exists, use its existing password.
+
+### 6. Configure environment variables
+
+Create a `.env` file inside the backend folder using `.env.example` as a template.
+
+For Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+For macOS or Linux:
+
+```bash
+cp .env.example .env
+```
+
+If a `.env` file already exists, edit it instead of replacing it.
+
+The configuration should contain:
+
+```env
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=findit_user
+DB_PASSWORD=
+DB_NAME=findit_db
+```
+
+Enter your own MySQL user password in the `DB_PASSWORD` field.
+
+The `.env` file contains local database credentials and must not be committed to GitHub.
+
+### 7. Test the database connection
+
+From the backend folder, run:
+
+```bash
+python database.py
+```
+
+If the configuration is correct, the following message should appear:
+
+```text
+Database connection successful!
+```
+
+### 8. Start the backend
+
+Make sure the virtual environment is active and the MySQL server is running.
+
+From the backend folder, run:
+
+```bash
+python -m uvicorn main:app --reload
+```
+
+The backend will be available at:
+
+http://127.0.0.1:8000
+
+Swagger API documentation:
+
+http://127.0.0.1:8000/docs
+
+## Available API endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Check backend status |
+| GET | `/categories` | List all categories |
+| GET | `/locations` | List all locations |
+| GET | `/items` | List item reports |
+| GET | `/items/{item_id}` | Get an item by ID |
+| POST | `/items` | Create a lost or found item report |
+
+### Example item request
+
+Use the `POST /items` endpoint in Swagger UI to create a sample item.
+
+```json
+{
+  "user_id": 1,
+  "category_id": 1,
+  "location_id": 1,
+  "title": "Blue Headphones",
+  "description": "I lost my headphones in the library.",
+  "item_type": "lost",
+  "color": "Blue",
+  "brand": "Sony",
+  "event_date": "2026-11-28",
+  "image_url": null
+}
+```
+
+Make sure the user, category and location IDs exist in your local database.
+
+A successful request returns HTTP status code `201 Created`.
+
+## Frontend integration
+
+CORS is configured to allow requests from the following React development server origins:
+
+```text
+http://localhost:5173
+http://127.0.0.1:5173
+```
+
+Both origins are included because browsers treat localhost and 127.0.0.1 as different origins.
+
+The frontend can use the following backend API base URL:
+
+```text
+http://127.0.0.1:8000
+```
+
+The frontend can retrieve categories and locations from the corresponding API endpoints and use them in item reporting forms.
+
+## Development notes
+
+- Locations are stored using location IDs instead of free-text values.
+- Colors are restricted to a predefined list to support consistent matching.
+- Brand information can be used by the matching module.
+- Found items receive a unique QR identifier.
+- The retention date is calculated using the category retention period and the reported found date.
+- For categories marked as sensitive, the item title is replaced with the category name, while the description, brand and image URL are hidden from all clients of the public item endpoints because authentication and role-based authorization are not implemented yet.
+- Storage locations and disposal outcomes are supported by the database.
+- Sample users are for development and testing only.
+- The default retention period is currently 30 days as a temporary development value.
+- Final retention periods and campus building names will be determined based on the relevant guidelines and the stakeholder interview.
+
+QR image generation, QR scanning, authentication, role-based authorization, storage management and disposal workflows are not implemented yet.
+
+The current API is intended for local development and testing, not production use.
 
 ## How we work
 

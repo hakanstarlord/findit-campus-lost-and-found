@@ -8,33 +8,59 @@ CREATE TABLE IF NOT EXISTS users (
     full_name VARCHAR(100) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
-    role ENUM('student', 'staff', 'officer')
+    role ENUM('student', 'staff', 'officer', 'admin')
         NOT NULL DEFAULT 'student',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
 CREATE TABLE IF NOT EXISTS categories (
     category_id INT AUTO_INCREMENT PRIMARY KEY,
-    category_name VARCHAR(100) NOT NULL UNIQUE
+    category_name VARCHAR(100) NOT NULL UNIQUE,
+    retention_days INT NOT NULL DEFAULT 30,
+    is_sensitive BOOLEAN NOT NULL DEFAULT FALSE,
+    CHECK (retention_days > 0)
 );
+
+CREATE TABLE IF NOT EXISTS locations (
+    location_id INT AUTO_INCREMENT PRIMARY KEY,
+    location_name VARCHAR(150) NOT NULL,
+    building VARCHAR(150) NOT NULL,
+    UNIQUE (location_name, building)
+);
+
 CREATE TABLE IF NOT EXISTS items (
     item_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     category_id INT NOT NULL,
+    location_id INT NOT NULL,
     title VARCHAR(150) NOT NULL,
     description TEXT NOT NULL,
     item_type ENUM('lost', 'found') NOT NULL,
-    color VARCHAR(50),
-    location VARCHAR(255) NOT NULL,
+    color ENUM(
+        'Black', 'White', 'Gray', 'Blue',
+        'Red', 'Green', 'Yellow', 'Orange',
+        'Purple', 'Pink', 'Brown', 'Beige',
+        'Multicolor', 'Other'
+    ),
+    brand VARCHAR(100),
     event_date DATE NOT NULL,
     image_url VARCHAR(500),
+    storage_location VARCHAR(150),
+    qr_code VARCHAR(255) UNIQUE,
+    retention_until DATE,
+    disposal_outcome ENUM(
+        'donated', 'destroyed', 'handed_to_authority'
+    ),
     status ENUM('open', 'matched', 'claimed',
                 'returned', 'closed')
         NOT NULL DEFAULT 'open',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(user_id),
-    FOREIGN KEY (category_id) REFERENCES categories(category_id)
+    FOREIGN KEY (category_id) REFERENCES categories(category_id),
+    FOREIGN KEY (location_id) REFERENCES locations(location_id)
 );
+
 CREATE TABLE IF NOT EXISTS matches (
     match_id INT AUTO_INCREMENT PRIMARY KEY,
     lost_item_id INT NOT NULL,
@@ -49,6 +75,7 @@ CREATE TABLE IF NOT EXISTS matches (
     CHECK (match_score BETWEEN 0 AND 100),
     CHECK (lost_item_id <> found_item_id)
 );
+
 CREATE TABLE IF NOT EXISTS claims (
     claim_id INT AUTO_INCREMENT PRIMARY KEY,
     item_id INT NOT NULL,
@@ -64,6 +91,7 @@ CREATE TABLE IF NOT EXISTS claims (
     FOREIGN KEY (claimant_id) REFERENCES users(user_id),
     FOREIGN KEY (verified_by) REFERENCES users(user_id)
 );
+
 CREATE TABLE IF NOT EXISTS handovers (
     handover_id INT AUTO_INCREMENT PRIMARY KEY,
     claim_id INT NOT NULL UNIQUE,
@@ -73,6 +101,7 @@ CREATE TABLE IF NOT EXISTS handovers (
     FOREIGN KEY (claim_id) REFERENCES claims(claim_id),
     FOREIGN KEY (officer_id) REFERENCES users(user_id)
 );
+
 CREATE TABLE IF NOT EXISTS notifications (
     notification_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
