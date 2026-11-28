@@ -1,23 +1,13 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { AuthContext, type Role, type User } from './auth'
 
-export type Role = 'user' | 'officer' | 'admin'
-export type User = { id: number; name: string; email: string; role: Role }
-
-type AuthValue = {
-  user: User | null
-  login: (email: string, password: string) => Promise<void>
-  register: (data: { name: string; email: string; studentId: string; password: string }) => Promise<void>
-  logout: () => void
-}
-
-const AuthContext = createContext<AuthValue | null>(null)
 const KEY = 'findit_user'
 
 // TODO: replace with real API calls when the backend auth endpoints are ready
 function mockRole(email: string): Role {
   if (email.startsWith('admin')) return 'admin'
   if (email.startsWith('officer')) return 'officer'
-  return 'user'
+  return 'student'
 }
 
 function nameFromEmail(email: string) {
@@ -47,8 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     save({ id: 1, name: nameFromEmail(email), email, role: mockRole(email) })
   }
 
-  async function register(data: { name: string; email: string; studentId: string; password: string }) {
-    save({ id: 1, name: data.name, email: data.email, role: 'user' })
+  async function register(data: { name: string; email: string; password: string }) {
+    save({ id: 1, name: data.name, email: data.email, role: 'student' })
   }
 
   function logout() {
@@ -56,10 +46,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return <AuthContext.Provider value={{ user, login, register, logout }}>{children}</AuthContext.Provider>
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
-  return ctx
 }

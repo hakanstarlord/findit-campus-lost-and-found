@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/auth'
 
 const input = 'w-full h-12 bg-white border border-line rounded-lg px-4 outline-none focus:border-primary'
 const label = 'block text-sm font-medium mb-2'
@@ -9,7 +9,7 @@ const label = 'block text-sm font-medium mb-2'
 export default function Register() {
   const { user, register } = useAuth()
   const navigate = useNavigate()
-  const [f, setF] = useState({ name: '', email: '', studentId: '', password: '', confirm: '', kvkk: false })
+  const [f, setF] = useState({ name: '', email: '', password: '', confirm: '', kvkk: false })
   const [error, setError] = useState('')
 
   if (user) return <Navigate to="/" replace />
@@ -24,7 +24,7 @@ export default function Register() {
     if (f.password !== f.confirm) return setError('Passwords do not match.')
     if (!f.kvkk) return setError('Please accept the privacy notice.')
     setError('')
-    await register({ name: f.name, email: f.email, studentId: f.studentId, password: f.password })
+    await register({ name: f.name, email: f.email, password: f.password })
     navigate('/')
   }
 

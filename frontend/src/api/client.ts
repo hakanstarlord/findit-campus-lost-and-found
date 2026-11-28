@@ -17,11 +17,12 @@ const SAMPLE_LOCATIONS: Option[] = [
   { id: 3, name: 'Engineering building' }, { id: 4, name: 'Gym' },
 ]
 
+type Row = Record<string, unknown>
 // The backend field names are not final yet, so accept a few common ones
-function toOptions(rows: any[], idKey: string, nameKey: string): Option[] {
+function toOptions(rows: Row[], idKey: string, nameKey: string): Option[] {
   return rows.map((r) => ({
-    id: r[idKey] ?? r.id,
-    name: r.name ?? r[nameKey],
+    id: Number(r[idKey] ?? r.id),
+    name: String(r.name ?? r[nameKey]),
   }))
 }
 
@@ -29,7 +30,7 @@ async function getList(path: string, idKey: string, nameKey: string, fallback: O
   try {
     const res = await fetch(`${API_URL}${path}`)
     if (!res.ok) throw new Error()
-    return toOptions(await res.json(), idKey, nameKey)
+    return toOptions((await res.json()) as Row[], idKey, nameKey)
   } catch {
     console.warn(`Backend not reachable, using sample data for ${path}`)
     return fallback

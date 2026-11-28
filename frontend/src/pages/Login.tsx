@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/auth'
 
 const input = 'w-full h-12 bg-white border border-line rounded-lg px-4 outline-none focus:border-primary'
 

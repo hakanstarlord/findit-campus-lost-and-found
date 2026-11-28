@@ -1,5 +1,5 @@
 import { NavLink, Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/auth'
 
 const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'text-primary font-medium' : 'text-muted')
 
