@@ -24,8 +24,12 @@ export default function Register() {
     if (f.password !== f.confirm) return setError('Passwords do not match.')
     if (!f.kvkk) return setError('Please accept the privacy notice.')
     setError('')
-    await register({ name: f.name, email: f.email, password: f.password })
-    navigate('/')
+        try {
+      await register({ name: f.name, email: f.email, password: f.password })
+      navigate('/')
+    } catch (err) {
+      setError((err as Error).message)
+    }
   }
 
   return (

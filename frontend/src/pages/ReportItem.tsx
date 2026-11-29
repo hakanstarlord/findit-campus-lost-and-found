@@ -56,7 +56,6 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
     setStatus('sending')
     try {
       await createItem({
-        user_id: 1, // TODO: replace with the logged-in user after auth is ready
         item_type: type,
         title: form.title,
         category_id: Number(form.category_id),
@@ -69,7 +68,7 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
       })
       setStatus('done')
     } catch (err) {
-      setError(String(err))
+      setError((err as Error).message)
       setStatus('error')
     }
   }
@@ -160,9 +159,8 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
         )}
 
         {status === 'error' && (
-          <p className="text-sm text-red-600">Could not send the report. Is the backend running? {error}</p>
+        <p className="text-sm text-red-600">Could not send the report. {error}</p>
         )}
-
         <button disabled={status === 'sending'} className="bg-primary text-white font-semibold rounded-lg h-12 disabled:opacity-60">
           {status === 'sending' ? 'Sending...' : t.button}
         </button>

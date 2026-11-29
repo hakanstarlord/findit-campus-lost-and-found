@@ -20,14 +20,11 @@ The frontend calls the FastAPI backend at http://127.0.0.1:8000 (set in `src/api
 Start the backend first (see the main README). If the backend is not running,
 the category and location lists fall back to sample data.
 
-## Login (temporary)
+## Login
 
-Login is mocked until the backend auth endpoints are ready.
-Any email and password works:
-
-- emails starting with `officer` → officer
-- emails starting with `admin` → administrator
-- anything else → student
+Login and registration use the backend endpoints `POST /auth/register`, `POST /auth/login`
+and `GET /auth/me`. After login the access token is kept in `localStorage` and sent as
+`Authorization: Bearer <token>`. The backend must be running to log in.
 
 ## Scripts
 

@@ -1,3 +1,5 @@
+import type { Role } from '../auth/auth'
+
 export const API_URL = 'http://127.0.0.1:8000'
 
 export type Option = { id: number; name: string }
@@ -6,6 +8,53 @@ export const COLORS = [
   'Black', 'White', 'Gray', 'Blue', 'Red', 'Green', 'Yellow',
   'Orange', 'Purple', 'Pink', 'Brown', 'Beige', 'Multicolor', 'Other',
 ]
+
+// ---------- Token and requests ----------
+
+const TOKEN_KEY = 'findit_token'
+
+export function getToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch { /* storage not available */ }
+}
+
+// Sends the JSON header and the login token (if there is one)
+async function request(path: string, init: RequestInit = {}) {
+  const token = getToken()
+  try {
+    return await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+  } catch {
+    throw new Error('Cannot reach the server. Please try again later.')
+  }
+}
+
+// FastAPI sends errors as { detail: "..." } or { detail: [{ msg: "..." }] }
+async function errorMessage(res: Response) {
+  try {
+    const body = await res.json()
+    if (typeof body.detail === 'string') return body.detail
+    if (Array.isArray(body.detail) && body.detail[0]?.msg) return String(body.detail[0].msg)
+  } catch { /* not JSON */ }
+  return `Request failed (${res.status})`
+}
+
+// ---------- Categories and locations ----------
 
 // Used only when the backend is not running (same as backend/seed.sql)
 const SAMPLE_CATEGORIES: Option[] = [
@@ -125,8 +174,8 @@ export async function getItem(id: number): Promise<Item | null> {
   }
 }
 
+// The backend takes the user from the login token, so there is no user_id here
 export type NewItem = {
-  user_id: number
   category_id: number
   location_id: number
   title: string
@@ -139,11 +188,32 @@ export type NewItem = {
 }
 
 export async function createItem(item: NewItem) {
-  const res = await fetch(`${API_URL}/items`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(item),
-  })
-  if (!res.ok) throw new Error(await res.text())
+  const res = await request('/items', { method: 'POST', body: JSON.stringify(item) })
+  if (res.status === 401) throw new Error('Your session has expired. Please log out and log in again.')
+  if (!res.ok) throw new Error(await errorMessage(res))
+  return res.json()
+}
+
+// ---------- Auth ----------
+
+export type ApiUser = { user_id: number; full_name: string; email: string; role: Role }
+
+export async function apiLogin(email: string, password: string): Promise<{ access_token: string; user: ApiUser }> {
+  const res = await request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+  if (!res.ok) throw new Error(await errorMessage(res))
+  return res.json()
+}
+
+export async function apiRegister(data: { full_name: string; email: string; password: string }) {
+  const res = await request('/auth/register', { method: 'POST', body: JSON.stringify(data) })
+  if (!res.ok) throw new Error(await errorMessage(res))
+  return res.json()
+}
+
+// Returns null when the token is missing, wrong or expired
+export async function apiMe(): Promise<ApiUser | null> {
+  const res = await request('/auth/me')
+  if (res.status === 401) return null
+  if (!res.ok) throw new Error(await errorMessage(res))
   return res.json()
 }
