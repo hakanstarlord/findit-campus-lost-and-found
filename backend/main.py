@@ -3,7 +3,7 @@
 from database import get_db_connection
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from datetime import date, timedelta
 from typing import Optional, Literal
 from uuid import uuid4
@@ -479,6 +479,8 @@ def admin_access(
 
 
 class ClaimCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     item_id: int = Field(gt=0)
     proof_description: str = Field(
         min_length=10,
@@ -487,12 +489,13 @@ class ClaimCreate(BaseModel):
 
 
 class ClaimVerify(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     status: Literal["approved", "rejected"]
     verification_note: str = Field(
         min_length=1,
         max_length=2000
     )
-
 
 @app.post("/claims", status_code=201)
 def create_claim(
@@ -699,7 +702,7 @@ def verify_claim(
                 detail="Item not found"
             )
         cursor.execute("""
-            SELECT claim_id, status
+            SELECT claim_id, status, claimant_id
             FROM claims
             WHERE claim_id = %s
             FOR UPDATE
@@ -711,6 +714,12 @@ def verify_claim(
             raise HTTPException(
                 status_code=404,
                 detail="Claim not found"
+            )
+
+        if existing_claim["claimant_id"] == current_user["user_id"]:
+            raise HTTPException(
+                status_code=403,
+                detail="You cannot review your own claim"
             )
 
         if existing_claim["status"] != "pending":
