@@ -120,7 +120,7 @@ class GaussianRuleStrategy(MatchingStrategy):
 
     @classmethod
     def _tokenize(cls, text: str) -> set[str]:
-        tokens = re.findall(r"[a-z0-9]+", text.lower())
+        tokens = re.findall(r"[^\W_]+", text.lower())
         return {t for t in tokens if len(t) > 1 and t not in cls.STOP_WORDS}
 
     def _score_location(self, lost: ItemRecord, found: ItemRecord) -> float:
@@ -167,6 +167,9 @@ class GaussianRuleStrategy(MatchingStrategy):
             return 0.0
 
         intersection = len(lost_tokens & found_tokens)
+        if intersection == 0:
+            return 0.0
+
         union = len(lost_tokens | found_tokens)
         jaccard_sim = intersection / union
         distance = 1.0 - jaccard_sim

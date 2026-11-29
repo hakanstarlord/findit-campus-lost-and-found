@@ -40,7 +40,7 @@ backend/
     main.py
     database.py
     matching.py
-    test-matching.py
+    test_matching.py
     schema.sql
     seed.sql
     requirements.txt
