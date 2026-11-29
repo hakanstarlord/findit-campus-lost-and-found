@@ -39,6 +39,8 @@ For more information about the system architecture, see [Architecture Documentat
 backend/
     main.py
     database.py
+    matching.py
+    test-matching.py
     schema.sql
     seed.sql
     requirements.txt
@@ -144,6 +146,7 @@ The required Python packages are:
 - uvicorn
 - mysql-connector-python
 - python-dotenv
+- pytest
 
 ### 4. Create the database
 
