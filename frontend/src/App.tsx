@@ -7,6 +7,7 @@ import Register from './pages/Register'
 import Home from './pages/Home'
 import Browse from './pages/Browse'
 import ItemDetail from './pages/ItemDetail'
+import ClaimRequest from './pages/ClaimRequest'
 import ReportItem from './pages/ReportItem'
 
 function ComingSoon({ title }: { title: string }) {
@@ -26,7 +27,7 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/browse" element={<Browse />} />
               <Route path="/items/:id" element={<ItemDetail />} />
-              <Route path="/items/:id/claim" element={<ComingSoon title="Claim request" />} />
+              <Route path="/items/:id/claim" element={<ClaimRequest />} />
               <Route path="/report-lost" element={<ReportItem key="lost" type="lost" />} />
               <Route path="/report-found" element={<ReportItem key="found" type="found" />} />
               <Route path="/my-claims" element={<ComingSoon title="My claims" />} />

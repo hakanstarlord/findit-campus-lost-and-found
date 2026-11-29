@@ -48,8 +48,9 @@ export default function ItemDetail() {
   const place = item.building && item.building !== 'Unknown'
     ? `${item.location_name}, ${item.building}`
     : item.location_name
+  const ownPost = item.user_id === user?.id
   const canClaim =
-    found && (item.status === 'open' || item.status === 'matched') &&
+    found && !ownPost && (item.status === 'open' || item.status === 'matched') &&
     (user?.role === 'student' || user?.role === 'staff')
 
   return (
@@ -97,8 +98,9 @@ export default function ItemDetail() {
               <p className="text-sm text-muted mt-3">You'll need to describe the item to prove it's yours.</p>
             </>
           )}
+          {found && ownPost && item.status !== 'returned' && <Note>This is your post.</Note>}
           {found && item.status === 'claimed' && (
-            <Note>Someone has already claimed this item. The lost-and-found office is checking it.</Note>
+            <Note>This item has been claimed and is waiting to be collected.</Note>
           )}
           {item.status === 'returned' && <Note>This item has been returned to its owner.</Note>}
         </div>
