@@ -399,3 +399,48 @@ Officer and administrator accounts must be provisioned separately.
 - JWT token generation and validation
 - Unauthorized access rejection
 - Role-based access control
+
+## Ownership Claim Management
+
+The backend supports ownership claims for found items.
+
+### Claim Endpoints
+
+| Method | Endpoint | Access |
+|--------|----------|--------|
+| POST | /claims | Authenticated users |
+| GET | /claims/me | Authenticated users |
+| GET | /claims | Officer, Admin |
+| GET | /claims/{claim_id} | Claim owner, Officer, Admin |
+| PATCH | /claims/{claim_id}/verify | Officer, Admin |
+
+### Business Rules
+
+- Claims can only be submitted for found items.
+- Users cannot claim their own item reports.
+- Duplicate active claims are prevented.
+- New claims have a pending status.
+- Officers and administrators can approve or reject claims.
+- Approved claims update the item status to claimed.
+- Other pending claims for the same item are automatically rejected.
+- Reviewed claims cannot be reviewed again.
+- Database transactions and row locking protect claim operations.
+
+### Testing
+
+The following tests were successfully completed using Swagger UI:
+
+- JWT authentication
+- Claim creation (201)
+- Duplicate claim prevention (409)
+- Personal claim listing (200)
+- Claim detail retrieval (200)
+- Unauthorized claim listing prevention (403)
+- Unauthorized claim verification prevention (403)
+- Officer claim listing (200)
+- Claim approval (200)
+- Item status update to claimed
+- Repeated claim verification prevention (409)
+- Expired token handling (401)
+
+Rejection and concurrent claim operations require further testing.
