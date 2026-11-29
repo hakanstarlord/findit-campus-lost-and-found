@@ -6,7 +6,7 @@ export type User = { id: number; name: string; email: string; role: Role }
 export type AuthValue = {
   user: User | null
   login: (email: string, password: string) => Promise<void>
-  register: (data: { name: string; email: string; password: string }) => Promise<void>
+  register: (data: { name: string; email: string; password: string; role: 'student' | 'staff' }) => Promise<void>
   logout: () => void
 }
 
