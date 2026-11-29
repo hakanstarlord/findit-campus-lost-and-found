@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { getItem, type Item } from '../api/client'
+import { useAuth } from '../auth/auth'
+import { LockIcon, SensitiveBadge, StatusBadge } from '../components/ItemCard'
+import { formatDate, timeAgo } from '../utils/date'
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid grid-cols-[140px_1fr] py-2">
+      <span className="text-sm text-muted">{label}</span>
+      <span className="text-sm">{value}</span>
+    </div>
+  )
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return <div className="bg-sand rounded-lg px-4 py-3 text-sm mt-8">{children}</div>
+}
+
+export default function ItemDetail() {
+  const { id } = useParams()
+  const { user } = useAuth()
+  // undefined = loading, null = not found
+  const [item, setItem] = useState<Item | null | undefined>(undefined)
+
+  useEffect(() => {
+    getItem(Number(id)).then(setItem)
+  }, [id])
+
+  if (item === undefined) {
+    return <p className="text-muted text-center mt-24">Loading item...</p>
+  }
+
+  if (item === null) {
+    return (
+      <div className="max-w-xl mx-auto mt-24 bg-card border border-line rounded-2xl p-10 text-center">
+        <h1 className="text-2xl font-semibold">Item not found</h1>
+        <p className="text-muted mt-2">This item may have been removed.</p>
+        <Link to="/browse" className="inline-flex mt-6 bg-primary text-white font-semibold rounded-lg h-12 px-6 items-center">
+          Browse items
+        </Link>
+      </div>
+    )
+  }
+
+  const found = item.item_type === 'found'
+  const place = item.building && item.building !== 'Unknown'
+    ? `${item.location_name}, ${item.building}`
+    : item.location_name
+  const canClaim =
+    found && (item.status === 'open' || item.status === 'matched') &&
+    (user?.role === 'student' || user?.role === 'staff')
+
+  return (
+    <main className="max-w-[1280px] mx-auto px-20 py-8">
+      <Link to="/" className="text-sm font-medium text-muted">← Back to home</Link>
+
+      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-12 mt-4">
+        <div className="aspect-[4/3] bg-sand rounded-2xl overflow-hidden flex flex-col items-center justify-center text-muted">
+          {item.is_sensitive ? (
+            <>
+              <LockIcon size={32} />
+              <span className="text-sm mt-2">Photo hidden for privacy</span>
+            </>
+          ) : (
+            item.image_url && <img src={item.image_url} alt={item.title} className="w-full h-full object-cover" />
+          )}
+        </div>
+
+        <div>
+          <div className="flex gap-2">
+            <StatusBadge item={item} />
+            {item.is_sensitive && <SensitiveBadge />}
+          </div>
+          <h1 className="text-[32px] font-semibold mt-3">{item.title}</h1>
+          <p className="text-sm text-muted">Posted {timeAgo(item.created_at).toLowerCase()}</p>
+
+          <div className="bg-card border border-line rounded-2xl px-6 py-4 mt-6">
+            <Row label="Category" value={item.category_name} />
+            {item.color && <Row label="Color" value={item.color} />}
+            {item.brand && <Row label="Brand" value={item.brand} />}
+            <Row label={found ? 'Found at' : 'Lost at'} value={place} />
+            <Row label={found ? 'Date found' : 'Date lost'} value={formatDate(item.event_date)} />
+          </div>
+
+          <p className="mt-6">{item.description}</p>
+
+          {canClaim && (
+            <>
+              <Link
+                to={`/items/${item.item_id}/claim`}
+                className="mt-8 bg-primary text-white font-semibold rounded-lg h-12 flex items-center justify-center"
+              >
+                This is mine
+              </Link>
+              <p className="text-sm text-muted mt-3">You'll need to describe the item to prove it's yours.</p>
+            </>
+          )}
+          {found && item.status === 'claimed' && (
+            <Note>Someone has already claimed this item. The lost-and-found office is checking it.</Note>
+          )}
+          {item.status === 'returned' && <Note>This item has been returned to its owner.</Note>}
+        </div>
+      </div>
+    </main>
+  )
+}

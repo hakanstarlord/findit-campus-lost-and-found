@@ -7,6 +7,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import ReportLost from './pages/ReportLost'
 import Browse from './pages/Browse'
+import ItemDetail from './pages/ItemDetail'
 
 function ComingSoon({ title }: { title: string }) {
   return <h1 className="text-2xl font-semibold text-center mt-24">{title} – coming soon</h1>
@@ -30,6 +31,8 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/" element={<Home />} />
               <Route path="/browse" element={<Browse />} />
+              <Route path="/items/:id" element={<ItemDetail />} />
+              <Route path="/items/:id/claim" element={<ComingSoon title="Claim request" />} />
               <Route path="/report-lost" element={<ReportLost />} />
               <Route path="/my-claims" element={<ComingSoon title="My claims" />} />
                <Route path="/notifications" element={<ComingSoon title="Notifications" />} />
