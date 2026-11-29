@@ -3,24 +3,21 @@ import { useSearchParams } from 'react-router-dom'
 import { COLORS, getCategories, getItems, getLocations, type Item, type Option } from '../api/client'
 import ItemCard from '../components/ItemCard'
 
-const select = 'h-12 bg-white border border-line rounded-lg px-4 text-base outline-none focus:border-primary'
-const TYPES = [
-  { value: 'found', label: 'Found items' },
-  { value: 'lost', label: 'Lost reports' },
-  { value: 'all', label: 'All' },
-]
+const chip = 'h-9 px-4 rounded-full text-sm border'
+const dropdown = 'h-9 px-3 rounded-full text-sm bg-card border border-line outline-none focus:border-primary'
 
 export default function Browse() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
 
+  const [draft, setDraft] = useState(q)
   const [items, setItems] = useState<Item[] | null>(null)
   const [categories, setCategories] = useState<Option[]>([])
   const [locations, setLocations] = useState<Option[]>([])
-  const [type, setType] = useState('found')
-  const [category, setCategory] = useState('')
+  const [category, setCategory] = useState(0) // 0 = all
   const [location, setLocation] = useState('')
   const [color, setColor] = useState('')
+  const [sort, setSort] = useState('newest')
 
   useEffect(() => {
     getItems().then(setItems)
@@ -28,67 +25,79 @@ export default function Browse() {
     getLocations().then(setLocations)
   }, [])
 
-  function setSearch(value: string) {
-    setParams(value ? { q: value } : {}, { replace: true })
+  function search(e: React.FormEvent) {
+    e.preventDefault()
+    const value = draft.trim()
+    setParams(value ? { q: value } : {})
   }
 
   function clearFilters() {
-    setSearch('')
-    setCategory('')
+    setDraft('')
+    setParams({})
+    setCategory(0)
     setLocation('')
     setColor('')
   }
 
-  const text = q.trim().toLowerCase()
-  const shown = (items ?? []).filter((i) => {
-    if (i.status === 'returned' || i.status === 'closed') return false
-    if (type !== 'all' && i.item_type !== type) return false
-    if (category && i.category_id !== Number(category)) return false
-    if (location && i.location_id !== Number(location)) return false
-    if (color && i.color !== color) return false
-    if (!text) return true
-    return [i.title, i.description, i.category_name, i.location_name, i.brand]
-      .some((v) => v?.toLowerCase().includes(text))
-  })
+  // Only found items that are still at the office
+  const found = (items ?? []).filter(
+    (i) => i.item_type === 'found' && i.status !== 'returned' && i.status !== 'closed',
+  )
+
+  const text = q.toLowerCase()
+  const shown = found
+    .filter((i) => {
+      if (category && i.category_id !== category) return false
+      if (location && i.location_id !== Number(location)) return false
+      if (color && i.color !== color) return false
+      if (!text) return true
+      return [i.title, i.description, i.category_name, i.location_name, i.brand, i.color]
+        .some((v) => v?.toLowerCase().includes(text))
+    })
+    .sort((a, b) =>
+      sort === 'newest' ? b.created_at.localeCompare(a.created_at) : a.created_at.localeCompare(b.created_at),
+    )
 
   return (
-    <main className="max-w-[1280px] mx-auto px-20 py-8">
-      <h1 className="text-[32px] font-semibold">Browse items</h1>
-      <p className="text-muted">Look through items that were found on campus.</p>
+    <main className="max-w-[1280px] mx-auto px-20 py-10">
+      <h1 className="text-[32px] font-semibold">Browse found items</h1>
+      <p className="text-muted">Items found on campus and kept at the lost-and-found office.</p>
 
-      <div className="flex gap-2 mt-6">
-        {TYPES.map((t) => (
+      <form onSubmit={search} className="flex gap-3 mt-6">
+        <input
+          className="flex-1 h-12 bg-white border border-line rounded-lg px-4 outline-none focus:border-primary"
+          placeholder="Search by item, color or place..."
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button className="bg-primary text-white font-semibold rounded-lg h-12 px-10">Search</button>
+      </form>
+
+      <div className="flex items-center gap-2 mt-5 flex-wrap">
+        {[{ id: 0, name: 'All' }, ...categories].map((c) => (
           <button
-            key={t.value}
-            onClick={() => setType(t.value)}
-            className={`h-10 px-4 rounded-full text-sm font-medium border ${
-              type === t.value ? 'bg-primary text-white border-primary' : 'bg-card text-muted border-line'
-            }`}
+            key={c.id}
+            onClick={() => setCategory(c.id)}
+            className={`${chip} ${category === c.id ? 'bg-primary text-white border-primary' : 'bg-card text-ink border-line'}`}
           >
-            {t.label}
+            {c.name}
           </button>
         ))}
-      </div>
 
-      <div className="flex gap-3 mt-4">
-        <input
-          className={`${select} flex-1`}
-          placeholder="Search by name, place or brand"
-          value={q}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select className={select} value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">All categories</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <select className={select} value={location} onChange={(e) => setLocation(e.target.value)}>
-          <option value="">All locations</option>
-          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
-        <select className={select} value={color} onChange={(e) => setColor(e.target.value)}>
-          <option value="">All colors</option>
-          {COLORS.map((c) => <option key={c}>{c}</option>)}
-        </select>
+        <div className="ml-auto flex gap-2">
+          <select className={dropdown} value={location} onChange={(e) => setLocation(e.target.value)}>
+            <option value="">All locations</option>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+          <select className={dropdown} value={color} onChange={(e) => setColor(e.target.value)}>
+            <option value="">All colors</option>
+            {COLORS.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          <select className={dropdown} value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="newest">Sort: Newest</option>
+            <option value="oldest">Sort: Oldest</option>
+          </select>
+        </div>
       </div>
 
       {items === null ? (
@@ -100,7 +109,7 @@ export default function Browse() {
         </div>
       ) : (
         <>
-          <p className="text-sm text-muted mt-6">{shown.length} item{shown.length === 1 ? '' : 's'}</p>
+          <p className="text-sm text-muted mt-6">Showing {shown.length} of {found.length} items</p>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-6 mt-3">
             {shown.map((i) => <ItemCard key={i.item_id} item={i} />)}
           </div>
