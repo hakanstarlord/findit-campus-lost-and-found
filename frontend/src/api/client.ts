@@ -204,7 +204,7 @@ export async function apiLogin(email: string, password: string): Promise<{ acces
   return res.json()
 }
 
-export async function apiRegister(data: { full_name: string; email: string; password: string }) {
+export async function apiRegister(data: { full_name: string; email: string; password: string; role: 'student' | 'staff' }) {
   const res = await request('/auth/register', { method: 'POST', body: JSON.stringify(data) })
   if (!res.ok) throw new Error(await errorMessage(res))
   return res.json()

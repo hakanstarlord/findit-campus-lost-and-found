@@ -32,7 +32,7 @@ export default function Login() {
       <form onSubmit={submit} className="mt-10 flex flex-col gap-5">
         <div>
           <label className="block text-sm font-medium mb-2">Email</label>
-          <input type="email" required className={input} placeholder="name@university.edu.tr" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" required className={input} placeholder="name@stu.istinye.edu.tr" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div>
           <label className="block text-sm font-medium mb-2">Password</label>

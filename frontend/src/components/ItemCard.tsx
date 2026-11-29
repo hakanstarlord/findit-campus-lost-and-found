@@ -47,7 +47,7 @@ export default function ItemCard({ item }: { item: Item }) {
       <div className="p-4">
         <div className="flex items-center gap-2">
           <h3 className="font-semibold truncate">{item.title}</h3>
-          {item.is_sensitive && <SensitiveBadge />}
+          {!!item.is_sensitive && <SensitiveBadge />}
         </div>
         <p className="text-sm text-muted mt-1 truncate">
           {item.location_name} · {timeAgo(item.created_at)}

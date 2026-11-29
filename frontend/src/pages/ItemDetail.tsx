@@ -71,7 +71,7 @@ export default function ItemDetail() {
         <div>
           <div className="flex gap-2">
             <StatusBadge item={item} />
-            {item.is_sensitive && <SensitiveBadge />}
+            {!!item.is_sensitive && <SensitiveBadge />}
           </div>
           <h1 className="text-[32px] font-semibold mt-3">{item.title}</h1>
           <p className="text-sm text-muted">Posted {timeAgo(item.created_at).toLowerCase()}</p>

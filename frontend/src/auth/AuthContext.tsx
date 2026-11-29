@@ -51,8 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   // The register endpoint does not return a token, so log in right after it
-  async function register(data: { name: string; email: string; password: string }) {
-    await apiRegister({ full_name: data.name, email: data.email, password: data.password })
+    async function register(data: { name: string; email: string; password: string; role: 'student' | 'staff' }) {
+    await apiRegister({ full_name: data.name, email: data.email, password: data.password, role: data.role })
     await login(data.email, data.password)
   }
 
