@@ -348,3 +348,54 @@ The current API is intended for local development and testing, not production us
 ## Team
 
 Service Seven has seven members in these roles: project manager, business analyst, QA / test engineer, system architect, back-end developer, front-end developer and UX/UI designer, value / finance analyst.
+
+## Authentication and Authorization
+
+The backend uses Argon2 password hashing, JWT access
+tokens and role-based access control (RBAC).
+
+### Environment Variables
+
+Add the following variables to backend/.env:
+
+```env
+JWT_SECRET_KEY=your_generated_secret_key
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=60
+```
+
+Generate a secure secret key using:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Never commit the actual .env file.
+
+### Authentication Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /auth/register | Register a student or staff user |
+| POST | /auth/login | Authenticate and receive a JWT token |
+| GET | /auth/me | Retrieve authenticated user information |
+| GET | /officer/access | Test officer access |
+| GET | /admin/access | Test administrator access |
+
+### Authorization
+
+Protected endpoints require a valid Bearer token.
+
+Public registration is restricted to student and staff roles.
+Officer and administrator accounts must be provisioned separately.
+
+### Authentication Testing
+
+- Password hashing and verification
+- Successful registration
+- Duplicate email rejection
+- Successful login
+- Invalid password rejection
+- JWT token generation and validation
+- Unauthorized access rejection
+- Role-based access control
