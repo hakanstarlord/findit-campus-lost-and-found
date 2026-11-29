@@ -264,3 +264,14 @@ export const verifyClaim = (claimId: number, status: 'approved' | 'rejected', ve
     method: 'PATCH',
     body: JSON.stringify({ status, verification_note }),
   })
+
+// ---------- Categories with storage period ----------
+
+export type Category = {
+  category_id: number
+  category_name: string
+  retention_days: number
+  is_sensitive: boolean | number
+}
+
+export const getCategoryList = () => send<Category[]>('/categories')

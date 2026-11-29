@@ -11,6 +11,7 @@ import ClaimRequest from './pages/ClaimRequest'
 import MyClaims from './pages/MyClaims'
 import StaffClaims from './pages/StaffClaims'
 import ClaimReview from './pages/ClaimReview'
+import Dashboard from './pages/Dashboard'
 import ReportItem from './pages/ReportItem'
 
 function ComingSoon({ title }: { title: string }) {
@@ -37,7 +38,7 @@ export default function App() {
               <Route path="/notifications" element={<ComingSoon title="Notifications" />} />
 
               <Route element={<RequireAuth roles={['officer', 'admin']} />}>
-                <Route path="/staff" element={<ComingSoon title="Staff dashboard" />} />
+              <Route path="/staff" element={<Dashboard />} />
                 <Route path="/staff/claims" element={<StaffClaims />} />
                 <Route path="/staff/claims/:id" element={<ClaimReview />} />
               </Route>
