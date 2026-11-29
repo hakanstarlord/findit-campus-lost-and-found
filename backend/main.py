@@ -1,10 +1,9 @@
-
 """FindIt backend application."""
 
 from database import get_db_connection
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from datetime import date, timedelta
 from typing import Optional, Literal
 from uuid import uuid4
@@ -99,7 +98,7 @@ PUBLIC_ITEM_QUERY = """
             ELSE i.description
         END AS description,
         i.item_type,
-        i.color,
+                i.color,
         CASE
             WHEN c.is_sensitive = TRUE THEN NULL
             ELSE i.brand
@@ -396,7 +395,7 @@ def login(user: UserLogin):
                 email,
                 password_hash,
                 role,
-                is_active
+                                is_active
             FROM users
             WHERE email = %s
         """, (
@@ -477,3 +476,376 @@ def admin_access(
         "user_id": current_user["user_id"],
         "role": current_user["role"]
     }
+
+
+class ClaimCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    item_id: int = Field(gt=0)
+    proof_description: str = Field(
+        min_length=10,
+        max_length=2000
+    )
+
+
+class ClaimVerify(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    status: Literal["approved", "rejected"]
+    verification_note: str = Field(
+        min_length=1,
+        max_length=2000
+    )
+
+@app.post("/claims", status_code=201)
+def create_claim(
+    claim: ClaimCreate,
+        current_user: dict = Depends(get_current_user)
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT item_id, user_id, item_type, status
+            FROM items
+            WHERE item_id = %s
+            FOR UPDATE
+        """, (claim.item_id,))
+
+        item = cursor.fetchone()
+
+        if item is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Item not found"
+            )
+
+        if item["item_type"] != "found":
+            raise HTTPException(
+                status_code=400,
+                detail="Claims can only be created for found items"
+            )
+
+        if item["status"] not in ["open", "matched"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Item is not available for claiming"
+            )
+
+        if item["user_id"] == current_user["user_id"]:
+            raise HTTPException(
+                status_code=400,
+                detail="You cannot claim your own report"
+            )
+
+        cursor.execute("""
+            SELECT claim_id
+            FROM claims
+            WHERE item_id = %s
+            AND claimant_id = %s
+            AND status IN ('pending', 'approved')
+        """, (
+            claim.item_id,
+            current_user["user_id"]
+        ))
+
+        if cursor.fetchone():
+            raise HTTPException(
+                status_code=409,
+                detail="Claim already exists"
+            )
+
+        cursor.execute("""
+            INSERT INTO claims
+            (item_id, claimant_id, proof_description, status)
+            VALUES (%s, %s, %s, 'pending')
+        """, (
+            claim.item_id,
+            current_user["user_id"],
+            claim.proof_description
+        ))
+
+        connection.commit()
+
+        return {
+            "message": "Claim created successfully",
+            "claim_id": cursor.lastrowid,
+            "status": "pending"
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.get("/claims/me")
+def get_my_claims(
+    current_user: dict = Depends(get_current_user)
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT
+                c.claim_id,
+                c.item_id,
+                c.claimant_id,
+                c.proof_description,
+                c.status,
+                c.verification_note,
+                c.verified_at,
+                c.created_at,
+                                CASE
+                    WHEN cat.is_sensitive = TRUE
+                    THEN cat.category_name
+                    ELSE i.title
+                END AS item_title
+            FROM claims c
+            JOIN items i ON c.item_id = i.item_id
+            JOIN categories cat
+                ON i.category_id = cat.category_id
+            WHERE c.claimant_id = %s
+            ORDER BY c.created_at DESC
+        """, (current_user["user_id"],))
+
+        return cursor.fetchall()
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.get("/claims")
+def get_all_claims(
+    current_user: dict = Depends(
+        require_roles("officer", "admin")
+    )
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT
+                c.claim_id,
+                c.item_id,
+                c.claimant_id,
+                u.full_name AS claimant_name,
+                i.title AS item_title,
+                c.proof_description,
+                c.status,
+                c.verified_by,
+                c.verification_note,
+                c.verified_at,
+                c.created_at
+            FROM claims c
+            JOIN users u
+                ON c.claimant_id = u.user_id
+            JOIN items i
+                ON c.item_id = i.item_id
+            ORDER BY c.created_at DESC
+        """)
+
+        return cursor.fetchall()
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.patch("/claims/{claim_id}/verify")
+def verify_claim(
+    claim_id: int,
+    claim: ClaimVerify,
+    current_user: dict = Depends(
+        require_roles("officer", "admin")
+    )
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT item_id
+            FROM claims
+            WHERE claim_id = %s
+        """, (claim_id,))
+
+        claim_reference = cursor.fetchone()
+
+        if claim_reference is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Claim not found"
+            )
+
+        item_id = claim_reference["item_id"]
+
+        cursor.execute("""
+            SELECT item_id, status
+            FROM items
+            WHERE item_id = %s
+            FOR UPDATE
+        """, (item_id,))
+
+        item = cursor.fetchone()
+
+        if item is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Item not found"
+            )
+        cursor.execute("""
+            SELECT claim_id, status, claimant_id
+            FROM claims
+            WHERE claim_id = %s
+            FOR UPDATE
+        """, (claim_id,))
+
+        existing_claim = cursor.fetchone()
+
+        if existing_claim is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Claim not found"
+            )
+
+        if existing_claim["claimant_id"] == current_user["user_id"]:
+            raise HTTPException(
+                status_code=403,
+                detail="You cannot review your own claim"
+            )
+
+        if existing_claim["status"] != "pending":
+            raise HTTPException(
+                status_code=409,
+                detail="Claim has already been reviewed"
+            )
+
+        if claim.status == "approved":
+            if item["status"] not in ["open", "matched"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Item is no longer available"
+                )
+
+            cursor.execute("""
+                SELECT claim_id
+                FROM claims
+                WHERE item_id = %s
+                AND status = 'approved'
+                FOR UPDATE
+            """, (item_id,))
+
+            if cursor.fetchone():
+                raise HTTPException(
+                    status_code=409,
+                    detail="Another claim is already approved"
+                )
+
+        cursor.execute("""
+            UPDATE claims
+            SET status = %s,
+                verified_by = %s,
+                verification_note = %s,
+                verified_at = NOW()
+            WHERE claim_id = %s
+        """, (
+            claim.status,
+            current_user["user_id"],
+            claim.verification_note,
+            claim_id
+        ))
+
+        if claim.status == "approved":
+            cursor.execute("""
+                UPDATE items
+                SET status = 'claimed'
+                WHERE item_id = %s
+            """, (item_id,))
+
+            cursor.execute("""
+                UPDATE claims
+                SET status = 'rejected',
+                    verified_by = %s,
+                    verification_note =
+                        'Another claim was approved',
+                    verified_at = NOW()
+                WHERE item_id = %s
+                AND claim_id != %s
+                AND status = 'pending'
+            """, (
+                current_user["user_id"],
+                item_id,
+                claim_id
+            ))
+
+        connection.commit()
+
+        return {
+            "message": "Claim reviewed successfully",
+            "claim_id": claim_id,
+            "status": claim.status
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.get("/claims/{claim_id}")
+def get_claim(
+    claim_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT
+                claim_id,
+                item_id,
+                claimant_id,
+                proof_description,
+                status,
+                verified_by,
+                verification_note,
+                verified_at,
+                created_at
+            FROM claims
+            WHERE claim_id = %s
+        """, (claim_id,))
+
+        claim = cursor.fetchone()
+
+        if claim is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Claim not found"
+            )
+
+        if (
+            claim["claimant_id"] != current_user["user_id"]
+            and current_user["role"] not in ["officer", "admin"]
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied"
+            )
+
+        return claim
+
+    finally:
+        cursor.close()
+        connection.close()

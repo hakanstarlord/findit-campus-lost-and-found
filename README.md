@@ -4,7 +4,7 @@ FindIt is a web application for reporting and recovering lost items on campus. S
 
 Term project for SWE307 Software Systems Analysis and Design (fall 2026), team **Service Seven**.
 
-> **Status:** In development. The initial database schema, sample data, ER diagram and backend API have been implemented. Authentication, matching, claims, notifications and other planned features are still under development.
+> **Status:** In development. The initial database schema, sample data, ER diagram and backend API have been implemented. Authentication and ownership claim endpoints have been implemented. Matching, notifications and other planned features remain under development.
 
 ## Planned scope
 
@@ -39,6 +39,7 @@ For more information about the system architecture, see [Architecture Documentat
 backend/
     main.py
     database.py
+    security.py
     schema.sql
     seed.sql
     requirements.txt
@@ -144,6 +145,9 @@ The required Python packages are:
 - uvicorn
 - mysql-connector-python
 - python-dotenv
+- pwdlib[argon2]
+- PyJWT
+- email-validator
 
 ### 4. Create the database
 
@@ -218,11 +222,24 @@ DB_PORT=3306
 DB_USER=findit_user
 DB_PASSWORD=
 DB_NAME=findit_db
+JWT_SECRET_KEY=
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=60
 ```
 
 Enter your own MySQL user password in the `DB_PASSWORD` field.
 
-The `.env` file contains local database credentials and must not be committed to GitHub.
+Generate a secure JWT secret before starting the backend:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Copy the generated value into `JWT_SECRET_KEY` in `backend/.env`. The key must be at least 32 characters long. Do not leave it blank.
+
+The backend uses HS256 for JWT signing. Access tokens expire after 60 minutes with the default configuration.
+
+The `.env` file contains local database credentials and the JWT secret and must not be committed to GitHub.
 
 ### 7. Test the database connection
 
@@ -258,22 +275,148 @@ http://127.0.0.1:8000/docs
 
 ## Available API endpoints
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | Check backend status |
-| GET | `/categories` | List all categories |
-| GET | `/locations` | List all locations |
-| GET | `/items` | List item reports |
-| GET | `/items/{item_id}` | Get an item by ID |
-| POST | `/items` | Create a lost or found item report |
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/` | Public | Check backend status |
+| GET | `/categories` | Public | List categories |
+| GET | `/locations` | Public | List locations |
+| GET | `/items` | Public | List item reports |
+| GET | `/items/{item_id}` | Public | Get an item by ID |
+| POST | `/items` | Authenticated | Create an item report |
+| POST | `/auth/register` | Public | Register a student or staff user |
+| POST | `/auth/login` | Public | Receive a JWT access token |
+| GET | `/auth/me` | Authenticated | Retrieve current user information |
+| GET | `/officer/access` | Officer, Admin | Test officer access |
+| GET | `/admin/access` | Admin | Test administrator access |
+| POST | `/claims` | Authenticated | Submit an ownership claim |
+| GET | `/claims/me` | Authenticated | List own claims |
+| GET | `/claims` | Officer, Admin | List all claims |
+| GET | `/claims/{claim_id}` | Claim owner, Officer, Admin | Retrieve claim details |
+| PATCH | `/claims/{claim_id}/verify` | Officer, Admin | Approve or reject a claim |
 
-### Example item request
+## Authentication and Authorization
 
-Use the `POST /items` endpoint in Swagger UI to create a sample item.
+The backend uses Argon2 password hashing, JWT access tokens and role-based access control (RBAC).
+
+JWT configuration is required before startup. See Getting started, step 6.
+
+### User registration
+
+Use the `POST /auth/register` endpoint to create a user account.
+
+Example request:
 
 ```json
 {
-  "user_id": 1,
+  "full_name": "Example Student",
+  "email": "student.test@example.com",
+  "password": "YourStrongPassword123",
+  "role": "student"
+}
+```
+
+Public registration is restricted to student and staff roles.
+
+Passwords are hashed before being stored in the database.
+
+### User login
+
+Use the `POST /auth/login` endpoint with the registered email address and password.
+
+```json
+{
+  "email": "student.test@example.com",
+  "password": "YourStrongPassword123"
+}
+```
+
+A successful login returns a JWT access token, token type and user information.
+
+### Authorization
+
+Protected endpoints require a valid Bearer token.
+
+For protected API requests, send the following HTTP header:
+
+```text
+Authorization: Bearer <access_token>
+```
+
+In Swagger UI:
+
+1. Log in using `POST /auth/login`.
+2. Copy the returned access token.
+3. Click Authorize.
+4. Paste the raw access token.
+5. Click Authorize and close the dialog.
+
+The `GET /auth/me` endpoint can be used to retrieve the authenticated user's information.
+
+### Provisioning officer and administrator accounts
+
+Officer and administrator accounts cannot be created directly through public registration.
+
+For local development:
+
+1. Register an account using `POST /auth/register` with the student or staff role.
+2. Open MySQL Workbench and connect using an authorized database administrator account.
+3. Execute the appropriate SQL statement.
+
+To create an officer account:
+
+```sql
+USE findit_db;
+
+UPDATE users
+SET role = 'officer'
+WHERE email = 'officer@example.com';
+```
+
+To create a separate administrator account:
+
+```sql
+USE findit_db;
+
+UPDATE users
+SET role = 'admin'
+WHERE email = 'admin@example.com';
+```
+
+Replace the example email addresses with the actual registered account emails.
+
+Only grant privileged roles to authorized users.
+
+Log in again after updating the role and use the new access token.
+
+The following endpoints can be used to verify role-based access:
+
+- `GET /officer/access`
+- `GET /admin/access`
+
+### Authentication Testing
+
+The following authentication checks have been completed:
+
+- Password hashing and verification
+- Successful registration
+- Duplicate email rejection
+- Successful login
+- Invalid password rejection
+- JWT token generation and validation
+- Unauthorized access rejection
+- Role-based access control
+- Expired token handling
+
+## Lost and Found Item Management
+
+### Example item request
+
+Register and log in, then click Authorize in Swagger UI and paste the access token.
+
+Use the `POST /items` endpoint to create a sample item.
+
+```json
+{
   "category_id": 1,
   "location_id": 1,
   "title": "Blue Headphones",
@@ -286,9 +429,117 @@ Use the `POST /items` endpoint in Swagger UI to create a sample item.
 }
 ```
 
-Make sure the user, category and location IDs exist in your local database.
+The backend derives the user ID from the authenticated user's token. A hardcoded user ID is not required.
+
+Make sure the category and location IDs exist in your local database.
 
 A successful request returns HTTP status code `201 Created`.
+
+## Ownership Claim Management
+
+The backend supports ownership claims for found items.
+
+### Claim Endpoints
+
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | `/claims` | Authenticated users |
+| GET | `/claims/me` | Authenticated users |
+| GET | `/claims` | Officer, Admin |
+| GET | `/claims/{claim_id}` | Claim owner, Officer, Admin |
+| PATCH | `/claims/{claim_id}/verify` | Officer, Admin |
+
+### Example claim request
+
+Use `POST /claims` with a valid access token.
+
+```json
+{
+  "item_id": 2,
+  "proof_description": "The wallet is black and has a small scratch on the front."
+}
+```
+
+The item must exist, be a found item and be available for ownership claims.
+
+A successful request returns HTTP status code `201 Created`.
+
+### Example claim verification request
+
+Officers and administrators can use `PATCH /claims/{claim_id}/verify` to approve or reject an ownership claim.
+
+Example approval request:
+
+```json
+{
+  "status": "approved",
+  "verification_note": "Ownership verified successfully."
+}
+```
+
+Example rejection request:
+
+```json
+{
+  "status": "rejected",
+  "verification_note": "Insufficient proof of ownership."
+}
+```
+
+A successful verification returns HTTP status code `200 OK`.
+
+### Business Rules
+
+- Claims can only be submitted for found items.
+- Items must have an open or matched status to receive new claims.
+- Users cannot claim their own item reports.
+- Duplicate active claims are prevented.
+- New claims have a pending status.
+- Officers and administrators can approve or reject claims.
+- Officers and administrators cannot review their own claims.
+- Attempting to review one's own claim returns HTTP 403.
+- Leading and trailing whitespace is removed from proof descriptions and verification notes.
+- Whitespace-only proof descriptions and verification notes are rejected.
+- Proof descriptions must contain between 10 and 2000 characters after trimming.
+- Verification notes must contain between 1 and 2000 characters after trimming.
+- Approved claims update the item status to claimed.
+- Rejected claims do not change the item status.
+- Other pending claims for the same item are automatically rejected when a claim is approved.
+- Reviewed claims cannot be reviewed again.
+- Database transactions and row locking protect claim operations.
+
+### Claim Testing
+
+The following tests were successfully completed using Swagger UI:
+
+- JWT authentication
+- Claim creation (201)
+- Duplicate claim prevention (409)
+- Personal claim listing (200)
+- Claim detail retrieval (200)
+- Unauthorized claim listing prevention (403)
+- Unauthorized claim verification prevention (403)
+- Officer claim listing (200)
+- Claim approval (200)
+- Item status update to claimed
+- Repeated claim verification prevention (409)
+- Expired token handling (401)
+
+Additional review and regression checks:
+
+- Claim rejection: verified by a teammate.
+- Whitespace-only proof description rejected (422).
+- Whitespace-only verification note rejected (422).
+- Officer self-approval rejected (403).
+
+### Concurrent Claim Testing
+
+- Concurrent duplicate claim submission: PASSED (201 and 409).
+- MySQL verification confirmed that only one claim was created.
+- Concurrent approval of competing claims: PASSED (200 and 409).
+- MySQL verification confirmed that one claim was approved and the other was automatically rejected.
+- The item status was successfully updated to claimed.
+- Database consistency was maintained in both tested scenarios.
 
 ## Frontend integration
 
@@ -309,6 +560,10 @@ http://127.0.0.1:8000
 
 The frontend can retrieve categories and locations from the corresponding API endpoints and use them in item reporting forms.
 
+Protected API requests must include the JWT access token in the Authorization header.
+
+The authenticated user's ID and role can be retrieved using `GET /auth/me`.
+
 ## Development notes
 
 - Locations are stored using location IDs instead of free-text values.
@@ -316,13 +571,21 @@ The frontend can retrieve categories and locations from the corresponding API en
 - Brand information can be used by the matching module.
 - Found items receive a unique QR identifier.
 - The retention date is calculated using the category retention period and the reported found date.
-- For categories marked as sensitive, the item title is replaced with the category name, while the description, brand and image URL are hidden from all clients of the public item endpoints because authentication and role-based authorization are not implemented yet.
+- For categories marked as sensitive, the item title is replaced with the category name, while the description, brand and image URL are hidden from all clients of the public item endpoints regardless of authentication status.
 - Storage locations and disposal outcomes are supported by the database.
 - Sample users are for development and testing only.
 - The default retention period is currently 30 days as a temporary development value.
 - Final retention periods and campus building names will be determined based on the relevant guidelines and the stakeholder interview.
 
-QR image generation, QR scanning, authentication, role-based authorization, storage management and disposal workflows are not implemented yet.
+QR image generation, QR scanning, storage management and disposal workflows are not implemented yet.
+
+### Known limitations and remaining work
+
+- Empty item description validation is scheduled for issue #9.
+- Future item event date validation is scheduled for issue #9.
+- Photo upload endpoint is scheduled for issue #9.
+- Item search and filtering parameters are scheduled for issue #9.
+- Handover functionality and the State design pattern are scheduled for issue #13.
 
 The current API is intended for local development and testing, not production use.
 
@@ -348,54 +611,3 @@ The current API is intended for local development and testing, not production us
 ## Team
 
 Service Seven has seven members in these roles: project manager, business analyst, QA / test engineer, system architect, back-end developer, front-end developer and UX/UI designer, value / finance analyst.
-
-## Authentication and Authorization
-
-The backend uses Argon2 password hashing, JWT access
-tokens and role-based access control (RBAC).
-
-### Environment Variables
-
-Add the following variables to backend/.env:
-
-```env
-JWT_SECRET_KEY=your_generated_secret_key
-JWT_ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=60
-```
-
-Generate a secure secret key using:
-
-```bash
-python -c "import secrets; print(secrets.token_hex(32))"
-```
-
-Never commit the actual .env file.
-
-### Authentication Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | /auth/register | Register a student or staff user |
-| POST | /auth/login | Authenticate and receive a JWT token |
-| GET | /auth/me | Retrieve authenticated user information |
-| GET | /officer/access | Test officer access |
-| GET | /admin/access | Test administrator access |
-
-### Authorization
-
-Protected endpoints require a valid Bearer token.
-
-Public registration is restricted to student and staff roles.
-Officer and administrator accounts must be provisioned separately.
-
-### Authentication Testing
-
-- Password hashing and verification
-- Successful registration
-- Duplicate email rejection
-- Successful login
-- Invalid password rejection
-- JWT token generation and validation
-- Unauthorized access rejection
-- Role-based access control
