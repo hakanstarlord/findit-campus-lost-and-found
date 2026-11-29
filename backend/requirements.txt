@@ -5,3 +5,4 @@ python-dotenv
 pwdlib[argon2]==0.4.2
 PyJWT==2.15.1
 email-validator==2.4.0
+pytest

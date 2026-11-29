@@ -40,6 +40,8 @@ backend/
     main.py
     database.py
     security.py
+    matching.py
+    test_matching.py
     schema.sql
     seed.sql
     requirements.txt
@@ -148,6 +150,7 @@ The required Python packages are:
 - pwdlib[argon2]
 - PyJWT
 - email-validator
+- pytest
 
 ### 4. Create the database
 
