@@ -306,3 +306,21 @@ export const getUsers = () => send<AppUser[]>('/users')
 
 export const updateUserRole = (id: number, role: Role) =>
   send<unknown>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) })
+
+// ---------- Notifications ----------
+
+export type AppNotification = {
+  notification_id: number
+  title: string
+  message: string
+  is_read: boolean | number
+  created_at: string
+}
+
+export const getMyNotifications = () => send<AppNotification[]>('/notifications/me')
+
+export const markNotificationRead = (id: number) =>
+  send<unknown>(`/notifications/${id}/read`, { method: 'PATCH' })
+
+export const markAllNotificationsRead = () =>
+  send<unknown>('/notifications/read-all', { method: 'PATCH' })

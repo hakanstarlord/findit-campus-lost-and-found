@@ -14,11 +14,8 @@ import ClaimReview from './pages/ClaimReview'
 import Dashboard from './pages/Dashboard'
 import StorageLimit from './pages/StorageLimit'
 import AdminSettings from './pages/AdminSettings'
+import Notifications from './pages/Notifications'
 import ReportItem from './pages/ReportItem'
-
-function ComingSoon({ title }: { title: string }) {
-  return <h1 className="text-2xl font-semibold text-center mt-24">{title} – coming soon</h1>
-}
 
 export default function App() {
   return (
@@ -37,7 +34,7 @@ export default function App() {
               <Route path="/report-lost" element={<ReportItem key="lost" type="lost" />} />
               <Route path="/report-found" element={<ReportItem key="found" type="found" />} />
               <Route path="/my-claims" element={<MyClaims />} />
-              <Route path="/notifications" element={<ComingSoon title="Notifications" />} />
+              <Route path="/notifications" element={<Notifications />} />
 
               <Route element={<RequireAuth roles={['officer', 'admin']} />}>
               <Route path="/staff" element={<Dashboard />} />
