@@ -196,6 +196,27 @@ export async function createItem(item: NewItem) {
   if (!res.ok) throw new Error(await errorMessage(res))
   return res.json()
 }
+// POST /items/upload-image (Elif): sends the photo as form data and returns its image_url.
+// No Content-Type header here: the browser adds the right one for form data.
+export async function uploadImage(file: File): Promise<string> {
+  const token = getToken()
+  const body = new FormData()
+  body.append('file', file)
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}/items/upload-image`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body,
+    })
+  } catch {
+    throw new Error('Cannot reach the server. Please try again later.')
+  }
+  if (res.status === 401) throw new Error('Your session has expired. Please log out and log in again.')
+  if (!res.ok) throw new Error(await errorMessage(res))
+  const data = (await res.json()) as { image_url: string }
+  return data.image_url
+}
 
 // ---------- Auth ----------
 
