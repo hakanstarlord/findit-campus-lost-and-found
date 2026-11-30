@@ -1,14 +1,18 @@
 """FindIt backend application."""
 
 from database import get_db_connection
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from datetime import date, timedelta
 from typing import Optional, Literal
 from uuid import uuid4
+from pathlib import Path
+from fastapi.responses import FileResponse
 from mysql.connector import IntegrityError
 from security import get_optional_current_user
+from PIL import Image, UnidentifiedImageError
+from io import BytesIO
 
 from security import (
     hash_password,
@@ -31,6 +35,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"]
 )
+# Image upload settings
+UPLOAD_DIR = Path(__file__).resolve().parent / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+MAX_IMAGE_SIZE = 5 * 1024 * 1024
+
+ALLOWED_IMAGE_FORMATS = {
+    "JPEG": ".jpg",
+    "PNG": ".png",
+    "WEBP": ".webp"
+}
 
 
 Color = Literal[
@@ -163,13 +178,17 @@ def get_item(
 
         if current_user and current_user["role"] in ("officer", "admin"):
             cursor.execute(
-                "SELECT description FROM items WHERE item_id = %s",
+                "SELECT description, qr_code, storage_location, retention_until, image_url FROM items WHERE item_id = %s",
                 (item_id,)
             )
             original_item = cursor.fetchone()
 
             if original_item:
                 item["description"] = original_item["description"]
+                item["qr_code"] = original_item["qr_code"]
+                item["storage_location"] = original_item["storage_location"]
+                item["retention_until"] = original_item["retention_until"]
+                item["image_url"] = original_item["image_url"]
 
         return item
 
@@ -210,6 +229,33 @@ def create_item(
     )
 ):
     user_id = current_user["user_id"]
+    if item.image_url is not None:
+        prefix = "/items/images/"
+
+        if not item.image_url.startswith(prefix):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid image URL"
+            )
+
+        filename = item.image_url[len(prefix):]
+
+        if (
+            not filename.startswith(f"{user_id}_")
+            or "/" in filename
+            or "\\" in filename
+            or Path(filename).suffix not in ALLOWED_IMAGE_FORMATS.values()
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid image ownership"
+            )
+
+        if not (UPLOAD_DIR / filename).is_file():
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded image not found"
+            )
 
     if item.user_id is not None and item.user_id != user_id:
         raise HTTPException(
@@ -859,6 +905,138 @@ def get_claim(
             )
 
         return claim
+
+    finally:
+        cursor.close()
+        connection.close()
+
+@app.post("/items/upload-image", status_code=201)
+def upload_item_image(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
+):
+    try:
+        content = file.file.read(MAX_IMAGE_SIZE + 1)
+
+        if not content:
+            raise HTTPException(
+                status_code=400,
+                detail="Empty image file"
+            )
+
+        if len(content) > MAX_IMAGE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Image size must not exceed 5 MB"
+            )
+
+        try:
+            with Image.open(BytesIO(content)) as image:
+                image_format = image.format
+
+                if image_format not in ALLOWED_IMAGE_FORMATS:
+                    raise HTTPException(
+                        status_code=415,
+                        detail="Only JPEG, PNG and WEBP images are allowed"
+                    )
+
+                if image.width * image.height > 20000000:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Image dimensions are too large"
+                    )
+
+                image.verify()
+
+        except (
+            UnidentifiedImageError,
+            OSError,
+            ValueError,
+            Image.DecompressionBombError
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid image file"
+            )
+
+        extension = ALLOWED_IMAGE_FORMATS[image_format]
+
+        filename = (
+            f"{current_user['user_id']}_"
+            f"{uuid4().hex}{extension}"
+        )
+
+        file_path = UPLOAD_DIR / filename
+        file_path.write_bytes(content)
+
+        return {
+            "message": "Image uploaded successfully",
+            "image_url": f"/items/images/{filename}"
+        }
+
+    finally:
+        file.file.close()
+
+@app.get("/items/images/{filename}")
+def get_item_image(
+    filename: str,
+    current_user: dict | None = Depends(get_optional_current_user)
+):
+    if (
+        "/" in filename
+        or "\\" in filename
+        or Path(filename).suffix not in ALLOWED_IMAGE_FORMATS.values()
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="Image not found"
+        )
+
+    file_path = UPLOAD_DIR / filename
+
+    if not file_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Image not found"
+        )
+
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT c.is_sensitive
+            FROM items i
+            JOIN categories c
+                ON i.category_id = c.category_id
+            WHERE i.image_url = %s
+        """, (f"/items/images/{filename}",))
+
+        items = cursor.fetchall()
+
+        if not items:
+            raise HTTPException(
+                status_code=404,
+                detail="Image not found"
+            )
+
+        if any(item["is_sensitive"] for item in items):
+            if (
+                current_user is None
+                or current_user["role"] not in ("officer", "admin")
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Access denied"
+                )
+
+        return FileResponse(
+            file_path,
+            headers={
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff"
+            }
+        )
 
     finally:
         cursor.close()

@@ -614,3 +614,15 @@ The current API is intended for local development and testing, not production us
 ## Team
 
 Service Seven has seven members in these roles: project manager, business analyst, QA / test engineer, system architect, back-end developer, front-end developer and UX/UI designer, value / finance analyst.
+
+### Image Upload
+
+- POST /items/upload-image: Upload an item image.
+- Authentication is required.
+- Supported formats: JPEG, PNG, WEBP.
+- Maximum file size: 5 MB.
+- The endpoint returns an image_url to use when creating an item.
+- GET /items/images/{filename}: Retrieve an uploaded item image.
+- Sensitive item images are accessible only to officers and administrators.
+- Images are stored locally in backend/uploads/ and excluded from Git.
+- Officer and administrator item details include qr_code, storage_location, retention_until and image_url.
