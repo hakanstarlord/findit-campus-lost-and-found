@@ -111,7 +111,7 @@ export default function AdminSettings() {
             <input
               type="number"
               min={1}
-              max={365}
+              max={3650}
               className={`${input} w-20`}
               value={newCategory.days}
               onChange={(e) => setNewCategory({ ...newCategory, days: e.target.value })}
