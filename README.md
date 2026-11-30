@@ -650,3 +650,38 @@ Sensitive categories:
 - ID Cards and Wallets are sensitive categories.
 - Wallets have a retention period of 30 days.
 - Sensitive item information remains hidden in public listings.
+
+### QR-Based Handover
+
+`POST /claims/{claim_id}/handover`
+
+- Accessible only to officers and administrators.
+- Requires an approved claim and a valid QR code.
+- Accepts `qr_code` (required) and `handover_note` (optional).
+- Returns HTTP 201 with `handover_id` and `handover_date`.
+- Returns HTTP 400 for an incorrect QR code.
+- Returns HTTP 409 for invalid claim status or repeated handover.
+- Records the handover and updates the item status to `returned` within a database transaction.
+- Prevents duplicate and concurrent handovers.
+
+### State Design Pattern
+
+The item lifecycle is managed through `ItemContext` and concrete state classes in `backend/item_state.py`.
+
+Supported states: `open`, `matched`, `claimed`, `returned`, and `closed`.
+
+The State Pattern is integrated into claim creation, claim approval, and handover operations. Invalid state transitions are rejected.
+
+Matching module integration remains pending.
+
+### Testing
+
+Run the State Pattern unit tests from the backend directory:
+
+`python -m unittest test_item_state -v`
+
+Test results:
+- All 10 State Pattern unit tests passed.
+- Claim creation, approval, and handover regression tests passed.
+- Concurrent handover testing passed before State Pattern integration.
+- Successful handover records and returned item status were verified in MySQL.
