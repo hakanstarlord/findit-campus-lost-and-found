@@ -10,7 +10,8 @@ VALUES
     ('Keys', 30, FALSE),
     ('ID Cards', 30, TRUE),
     ('Accessories', 30, FALSE),
-    ('Other', 30, FALSE);
+    ('Other', 30, FALSE),
+    ('Wallets', 30, TRUE);
 
 INSERT IGNORE INTO locations
     (location_name, building)
@@ -45,7 +46,7 @@ FROM users u
 CROSS JOIN categories c
 CROSS JOIN locations l
 WHERE u.email = 'student@example.com'
-AND c.category_name = 'Accessories'
+AND c.category_name = 'Wallets'
 AND l.location_name = 'Library'
 AND l.building = 'Unknown'
 AND NOT EXISTS (
@@ -72,7 +73,7 @@ FROM users u
 CROSS JOIN categories c
 CROSS JOIN locations l
 WHERE u.email = 'staff@example.com'
-AND c.category_name = 'Accessories'
+AND c.category_name = 'Wallets'
 AND l.location_name = 'Library'
 AND l.building = 'Unknown'
 AND NOT EXISTS (
