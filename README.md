@@ -626,3 +626,27 @@ Service Seven has seven members in these roles: project manager, business analys
 - Sensitive item images are accessible only to officers and administrators.
 - Images are stored locally in backend/uploads/ and excluded from Git.
 - Officer and administrator item details include qr_code, storage_location, retention_until and image_url.
+
+
+### Item Search and Input Validation
+
+GET /items supports the following optional query parameters:
+
+- category: Filter by category ID.
+- location: Filter by location ID.
+- date_from: Filter by minimum event date.
+- date_to: Filter by maximum event date.
+
+Dates must use YYYY-MM-DD format.
+Invalid date ranges return HTTP 400.
+
+Registration and item validation:
+- Registration accepts only @istinye.edu.tr and @stu.istinye.edu.tr email domains.
+- Empty or whitespace-only item descriptions are rejected.
+- Future event dates are rejected.
+- Invalid input returns HTTP 422.
+
+Sensitive categories:
+- ID Cards and Wallets are sensitive categories.
+- Wallets have a retention period of 30 days.
+- Sensitive item information remains hidden in public listings.

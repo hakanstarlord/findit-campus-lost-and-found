@@ -140,13 +140,48 @@ PUBLIC_ITEM_QUERY = """
 
 # Item endpoints
 
+
 @app.get("/items")
-def get_items():
+def get_items(
+    category: int | None = None,
+    location: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None
+):
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(
+            status_code=400,
+            detail="date_from cannot be after date_to"
+        )
+
+    query = PUBLIC_ITEM_QUERY
+    conditions = []
+    params = []
+
+    if category is not None:
+        conditions.append("i.category_id = %s")
+        params.append(category)
+
+    if location is not None:
+        conditions.append("i.location_id = %s")
+        params.append(location)
+
+    if date_from is not None:
+        conditions.append("i.event_date >= %s")
+        params.append(date_from)
+
+    if date_to is not None:
+        conditions.append("i.event_date <= %s")
+        params.append(date_to)
+
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+
     connection = get_db_connection()
     cursor = connection.cursor(dictionary=True)
 
     try:
-        cursor.execute(PUBLIC_ITEM_QUERY)
+        cursor.execute(query, tuple(params))
         return cursor.fetchall()
 
     finally:
@@ -229,6 +264,17 @@ def create_item(
     )
 ):
     user_id = current_user["user_id"]
+    if not item.description or not item.description.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Description cannot be empty"
+        )
+
+    if item.event_date > date.today():
+        raise HTTPException(
+            status_code=422,
+            detail="Event date cannot be in the future"
+        )
     if item.image_url is not None:
         prefix = "/items/images/"
 
@@ -388,7 +434,15 @@ def register(user: UserRegister):
             status_code=422,
             detail="Full name must contain at least two characters"
         )
+    email = str(user.email).strip().lower()
+    allowed_domains = {"istinye.edu.tr", "stu.istinye.edu.tr"}
 
+    if email.rsplit("@", 1)[-1] not in allowed_domains:
+        raise HTTPException(
+            status_code=422,
+            detail="Only Istinye University email addresses are allowed"
+        )
+    
     password_hash = hash_password(user.password)
 
     connection = get_db_connection()
@@ -407,7 +461,7 @@ def register(user: UserRegister):
             VALUES (%s, %s, %s, %s, TRUE)
         """, (
             full_name,
-            str(user.email).lower(),
+            email,
             password_hash,
             user.role
         ))
