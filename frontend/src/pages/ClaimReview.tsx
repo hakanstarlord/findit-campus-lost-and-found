@@ -110,9 +110,12 @@ export default function ClaimReview() {
             <div>
               <p className="text-lg font-semibold">{current.item_title}</p>
               {item && (
-                <p className="text-sm text-muted">
-                  {item.category_name}{item.color ? ` · ${item.color}` : ''} · Found at {place} · {formatDate(item.event_date)}
-                </p>
+                <>
+                  <p className="text-sm text-muted">
+                    {item.category_name}{item.color ? ` · ${item.color}` : ''} · Found at {place} · {formatDate(item.event_date)}
+                  </p>
+                  <p className="text-sm mt-2">{item.description}</p>
+                </>
               )}
             </div>
           </div>
@@ -153,10 +156,10 @@ export default function ClaimReview() {
             <h2 className="font-semibold">1. Decision</h2>
             {pending ? (
               <>
-                <label className="block text-sm font-medium mt-4 mb-2">Note (optional)</label>
+               <label className="block text-sm font-medium mt-4 mb-2">Reason (the claimant will see this)</label>
                 <textarea
                   className="w-full h-20 bg-white border border-line rounded-lg px-4 py-3 text-sm outline-none focus:border-primary"
-                  placeholder="Add a note for the record..."
+                  placeholder="e.g. The description does not match the contents."
                   maxLength={2000}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}

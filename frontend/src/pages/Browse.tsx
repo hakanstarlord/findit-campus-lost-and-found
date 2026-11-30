@@ -18,6 +18,8 @@ export default function Browse() {
   const [location, setLocation] = useState('')
   const [color, setColor] = useState('')
   const [sort, setSort] = useState('newest')
+  const [date, setDate] = useState('') // '' = any date, otherwise number of days
+  const [now] = useState(() => Date.now())
 
   useEffect(() => {
     getItems().then(setItems)
@@ -37,6 +39,7 @@ export default function Browse() {
     setCategory(0)
     setLocation('')
     setColor('')
+    setDate('')
   }
 
   // Only found items that are still at the office
@@ -50,6 +53,7 @@ export default function Browse() {
       if (category && i.category_id !== category) return false
       if (location && i.location_id !== Number(location)) return false
       if (color && i.color !== color) return false
+      if (date && now - new Date(i.event_date).getTime() > Number(date) * 24 * 60 * 60 * 1000) return false
       if (!text) return true
       return [i.title, i.description, i.category_name, i.location_name, i.brand, i.color]
         .some((v) => v?.toLowerCase().includes(text))
@@ -92,6 +96,12 @@ export default function Browse() {
           <select className={dropdown} value={color} onChange={(e) => setColor(e.target.value)}>
             <option value="">All colors</option>
             {COLORS.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          <select className={dropdown} value={date} onChange={(e) => setDate(e.target.value)}>
+            <option value="">Any date</option>
+            <option value="1">Last 24 hours</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
           </select>
           <select className={dropdown} value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="newest">Sort: Newest</option>

@@ -4,7 +4,7 @@ import { getItems, getMyClaims, type Claim, type Item } from '../api/client'
 import { useAuth } from '../auth/auth'
 import { formatDate } from '../utils/date'
 
-type Tab = 'all' | 'pending' | 'approved' | 'rejected' | 'lost'
+type Tab = 'all' | 'pending' | 'approved' | 'rejected' | 'reports'
 
 type Row = {
   key: string
@@ -26,12 +26,25 @@ const BADGES = {
   rejected: <span className={`${pill} bg-[#FEE2E2] text-[#DC2626]`}>Rejected</span>,
 }
 
-const LOST_STATUS: Record<Item['status'], string> = {
+const STATUS_LABEL: Record<Item['status'], string> = {
   open: 'Open',
   matched: 'Match found',
   claimed: 'Claimed',
   returned: 'Returned',
   closed: 'Closed',
+}
+
+// What we tell the user about their own report, by type and status
+function reportText(i: Item) {
+  if (i.item_type === 'lost') {
+    if (i.status === 'open') return 'No match yet. We will notify you.'
+    if (i.status === 'matched') return 'A possible match was found.'
+    return ''
+  }
+  if (i.status === 'open' || i.status === 'matched') return 'Waiting for the owner.'
+  if (i.status === 'claimed') return "The owner's claim was approved."
+  if (i.status === 'returned') return 'Returned to the owner.'
+  return ''
 }
 
 function claimRow(c: Claim): Row {
@@ -55,19 +68,19 @@ function claimRow(c: Claim): Row {
   }
   return {
     key: `c${c.claim_id}`, tab: 'pending', date: c.created_at, badge: BADGES.pending, title: c.item_title,
-    text: `${claimed} · An officer usually replies within 1 working day.`,
+    text: `${claimed} · Waiting for an officer to review it.`,
     action: view,
   }
 }
 
-function lostRow(i: Item): Row {
+function reportRow(i: Item): Row {
+  const type = i.item_type === 'lost' ? 'Lost report' : 'Found report'
+  const extra = reportText(i)
   return {
-    key: `i${i.item_id}`, tab: 'lost', date: i.created_at,
-    badge: <span className={`${pill} bg-sand text-muted`}>Lost report · {LOST_STATUS[i.status]}</span>,
+    key: `i${i.item_id}`, tab: 'reports', date: i.created_at,
+    badge: <span className={`${pill} bg-sand text-muted`}>{type} · {STATUS_LABEL[i.status]}</span>,
     title: i.title,
-    text: `Reported on ${formatDate(i.created_at)} · ${
-      i.status === 'matched' ? 'A possible match was found.' : 'No match yet. We will notify you.'
-    }`,
+    text: `Reported on ${formatDate(i.created_at)}${extra ? ` · ${extra}` : ''}`,
     action: <Link to={`/items/${i.item_id}`} className={button}>View report</Link>,
   }
 }
@@ -91,7 +104,7 @@ export default function MyClaims() {
 
   const rows = [
     ...(claims ?? []).map(claimRow),
-    ...(items ?? []).filter((i) => i.item_type === 'lost' && i.user_id === user?.id).map(lostRow),
+    ...(items ?? []).filter((i) => i.user_id === user?.id).map(reportRow),
   ].sort((a, b) => b.date.localeCompare(a.date))
 
   const count = (t: Tab) => (t === 'all' ? rows.length : rows.filter((r) => r.tab === t).length)
@@ -100,7 +113,7 @@ export default function MyClaims() {
     { value: 'pending', label: 'Pending' },
     { value: 'approved', label: 'Approved' },
     { value: 'rejected', label: 'Rejected' },
-    { value: 'lost', label: 'My lost reports' },
+    { value: 'reports', label: 'My reports' },
   ]
   const shown = tab === 'all' ? rows : rows.filter((r) => r.tab === tab)
 
@@ -130,7 +143,7 @@ export default function MyClaims() {
       ) : shown.length === 0 ? (
         <div className="bg-card border border-line rounded-2xl p-10 text-center mt-6">
           <p className="font-semibold">Nothing here yet.</p>
-          <p className="text-sm text-muted mt-1">Claims and lost reports you create will appear here.</p>
+          <p className="text-sm text-muted mt-1">Claims and reports you create will appear here.</p>
           <Link to="/browse" className="inline-flex mt-4 text-primary font-medium">Browse found items</Link>
         </div>
       ) : (
