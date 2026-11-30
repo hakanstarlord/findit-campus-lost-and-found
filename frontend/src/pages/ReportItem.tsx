@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../auth/auth'
 import { COLORS, createItem, getCategories, getLocations, uploadImage, type Option } from '../api/client'
 
 const input = 'w-full h-12 bg-white border border-line rounded-lg px-4 text-base outline-none focus:border-primary'
@@ -36,6 +37,9 @@ const TEXT = {
 
 export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
   const t = TEXT[type]
+  const { user } = useAuth()
+  const staff = user?.role === 'officer' || user?.role === 'admin'
+  const [newId, setNewId] = useState(0) // item_id of the new item, for the QR label link
   const today = new Date().toLocaleDateString('en-CA') // local date as YYYY-MM-DD
 
   const [categories, setCategories] = useState<Option[]>([])
@@ -82,7 +86,7 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
         try {
       // Upload the photo first, then send its address with the report
       const image_url = photo ? await uploadImage(photo) : null
-      await createItem({
+      const created = await createItem({
         item_type: type,
         title: form.title,
         category_id: Number(form.category_id),
@@ -93,6 +97,7 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
         description: form.description,
         image_url,
       })
+      setNewId(created.item_id)
       setStatus('done')
     } catch (err) {
       setError((err as Error).message)
@@ -105,7 +110,14 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
       <div className="max-w-xl mx-auto mt-24 bg-card border border-line rounded-2xl p-10 text-center">
         <h1 className="text-2xl font-semibold">{t.doneTitle}</h1>
         <p className="text-muted mt-2">{t.doneText}</p>
-        <Link to="/" className="inline-flex mt-6 bg-primary text-white font-semibold rounded-lg h-12 px-6 items-center">Back to home</Link>
+      <div className="flex justify-center gap-3 mt-6">
+          {type === 'found' && staff && newId > 0 && (
+            <Link to={`/staff/items/${newId}/label`} className="inline-flex bg-primary text-white font-semibold rounded-lg h-12 px-6 items-center">
+              Print QR label
+            </Link>
+          )}
+          <Link to="/" className="inline-flex border border-line bg-white text-ink font-semibold rounded-lg h-12 px-6 items-center">Back to home</Link>
+        </div>
       </div>
     )
   }

@@ -16,6 +16,7 @@ import StorageLimit from './pages/StorageLimit'
 import AdminSettings from './pages/AdminSettings'
 import Notifications from './pages/Notifications'
 import ReportItem from './pages/ReportItem'
+import QrLabel from './pages/QrLabel'
 
 export default function App() {
   return (
@@ -41,6 +42,7 @@ export default function App() {
                 <Route path="/staff/claims" element={<StaffClaims />} />
                 <Route path="/staff/claims/:id" element={<ClaimReview />} />
                 <Route path="/staff/storage" element={<StorageLimit />} />
+                <Route path="/staff/items/:id/label" element={<QrLabel />} />
               </Route>
 
               <Route element={<RequireAuth roles={['admin']} />}>
