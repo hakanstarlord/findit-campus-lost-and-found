@@ -13,6 +13,7 @@ from mysql.connector import IntegrityError
 from security import get_optional_current_user
 from PIL import Image, UnidentifiedImageError
 from io import BytesIO
+from item_state import ItemContext, InvalidStateTransition
 
 from security import (
     hash_password,
@@ -187,6 +188,7 @@ def get_items(
     finally:
         cursor.close()
         connection.close()
+
 
 
 @app.get("/items/{item_id}")
@@ -641,7 +643,9 @@ def create_claim(
                 detail="Claims can only be created for found items"
             )
 
-        if item["status"] not in ["open", "matched"]:
+        item_context = ItemContext(item["status"])
+
+        if not item_context.can_create_claim():
             raise HTTPException(
                 status_code=400,
                 detail="Item is not available for claiming"
@@ -843,10 +847,14 @@ def verify_claim(
             )
 
         if claim.status == "approved":
-            if item["status"] not in ["open", "matched"]:
+            item_context = ItemContext(item["status"])
+
+            try:
+                new_status = item_context.approve_claim()
+            except InvalidStateTransition as exc:
                 raise HTTPException(
                     status_code=409,
-                    detail="Item is no longer available"
+                    detail=str(exc)
                 )
 
             cursor.execute("""
@@ -880,9 +888,9 @@ def verify_claim(
         if claim.status == "approved":
             cursor.execute("""
                 UPDATE items
-                SET status = 'claimed'
+                SET status = %s
                 WHERE item_id = %s
-            """, (item_id,))
+            """, (new_status, item_id))
 
             cursor.execute("""
                 UPDATE claims
@@ -1091,6 +1099,172 @@ def get_item_image(
                 "X-Content-Type-Options": "nosniff"
             }
         )
+
+    finally:
+        cursor.close()
+        connection.close()
+
+class HandoverCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    qr_code: str = Field(min_length=1, max_length=255)
+    handover_note: Optional[str] = Field(
+        default=None,
+        max_length=2000
+    )
+
+@app.post("/claims/{claim_id}/handover", status_code=201)
+def create_handover(
+    claim_id: int,
+    handover: HandoverCreate,
+    current_user: dict = Depends(
+        require_roles("officer", "admin")
+    )
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT item_id
+            FROM claims
+            WHERE claim_id = %s
+        """, (claim_id,))
+
+        claim_reference = cursor.fetchone()
+
+        if claim_reference is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Claim not found"
+            )
+
+        item_id = claim_reference["item_id"]
+
+        cursor.execute("""
+            SELECT item_id, item_type, status, qr_code
+            FROM items
+            WHERE item_id = %s
+            FOR UPDATE
+        """, (item_id,))
+
+        item = cursor.fetchone()
+
+        if item is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Item not found"
+            )
+
+        cursor.execute("""
+            SELECT claim_id, status, claimant_id
+            FROM claims
+            WHERE claim_id = %s
+            FOR UPDATE
+        """, (claim_id,))
+
+        claim = cursor.fetchone()
+
+        if claim is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Claim not found"
+            )
+
+        if claim["status"] != "approved":
+            raise HTTPException(
+                status_code=409,
+                detail="Claim must be approved before handover"
+            )
+
+        if claim["claimant_id"] == current_user["user_id"]:
+            raise HTTPException(
+                status_code=403,
+                detail="You cannot process your own handover"
+            )
+
+        item_context = ItemContext(item["status"])
+
+        try:
+            new_status = item_context.handover()
+        except InvalidStateTransition as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=str(exc)
+            )
+
+        if item["item_type"] != "found":
+            raise HTTPException(
+                status_code=409,
+                detail="Item is not available for handover"
+            )
+
+        if (
+            not item["qr_code"]
+            or item["qr_code"] != handover.qr_code
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="QR does not match"
+            )
+
+        cursor.execute("""
+            SELECT handover_id
+            FROM handovers
+            WHERE claim_id = %s
+            FOR UPDATE
+        """, (claim_id,))
+
+        if cursor.fetchone():
+            raise HTTPException(
+                status_code=409,
+                detail="Handover already exists"
+            )
+
+        cursor.execute("""
+            INSERT INTO handovers
+                (claim_id, officer_id, handover_note)
+            VALUES (%s, %s, %s)
+        """, (
+            claim_id,
+            current_user["user_id"],
+            handover.handover_note
+        ))
+
+        handover_id = cursor.lastrowid
+
+        cursor.execute("""
+            UPDATE items
+            SET status = %s
+            WHERE item_id = %s
+        """, (new_status, item_id))
+
+        cursor.execute("""
+            SELECT handover_id, handover_date
+            FROM handovers
+            WHERE handover_id = %s
+        """, (handover_id,))
+
+        result = cursor.fetchone()
+
+        connection.commit()
+
+        return result
+
+    except IntegrityError as exc:
+        connection.rollback()
+
+        if exc.errno == 1062:
+            raise HTTPException(
+                status_code=409,
+                detail="Handover already exists"
+            )
+
+        raise
+
+    except Exception:
+        connection.rollback()
+        raise
 
     finally:
         cursor.close()
