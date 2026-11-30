@@ -337,8 +337,19 @@ export type RetentionItem = {
   storage_location: string | null
 }
 
-export const getRetentionDue = () => send<RetentionItem[]>('/retention/due')
+// Without days: only expired items. With days: items whose storage period ends within that many days.
+export const getRetentionDue = (days?: number) =>
+  send<RetentionItem[]>(days ? `/retention/due?days=${days}` : '/retention/due')
 
-export type DashboardStats = { avg_return_days: number; handed_over_this_week: number }
+// Expired items and items that expire within 7 days, without duplicates
+export async function getRetentionList(): Promise<RetentionItem[]> {
+  const [expired, soon] = await Promise.all([getRetentionDue(), getRetentionDue(7)])
+  const all = new Map<number, RetentionItem>()
+  for (const r of [...expired, ...soon]) all.set(r.item_id, r)
+  return [...all.values()]
+}
+
+// avg_return_days is null when nothing has been handed over yet
+export type DashboardStats = { avg_return_days: number | null; handed_over_this_week: number }
 
 export const getDashboardStats = () => send<DashboardStats>('/dashboard/stats')

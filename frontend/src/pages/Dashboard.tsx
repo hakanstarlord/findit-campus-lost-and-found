@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  getAllClaims, getDashboardStats, getItems, getRetentionDue,
+  getAllClaims, getDashboardStats, getItems, getRetentionList,
   type Claim, type DashboardStats, type Item, type RetentionItem,
 } from '../api/client'
 import { useAuth } from '../auth/auth'
@@ -54,7 +54,7 @@ export default function Dashboard() {
         setClaims([])
         setError((err as Error).message)
       })
-    getRetentionDue().then(setDue).catch(() => { /* not available yet */ })
+    getRetentionList().then(setDue).catch(() => { /* not available yet */ })
     getDashboardStats().then(setStats).catch(() => { /* not available yet */ })
   }, [])
 
@@ -109,7 +109,9 @@ export default function Dashboard() {
           <Stat
             label="Handed over this week"
             value={stats.handed_over_this_week}
-            note={`Avg. return time ${Math.round(stats.avg_return_days * 10) / 10} days · Return rate ${returnRate}%`}
+            note={`Avg. return time ${
+              stats.avg_return_days === null ? '—' : `${Math.round(stats.avg_return_days * 10) / 10} days`
+            } · Return rate ${returnRate}%`}
             color="text-[#16A34A]"
           />
         ) : (

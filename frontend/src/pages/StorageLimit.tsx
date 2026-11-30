@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { disposeItem, getItems, getRetentionDue, type DisposalOutcome, type Item, type RetentionItem } from '../api/client'
+import { disposeItem, getItems, getRetentionList, type DisposalOutcome, type Item, type RetentionItem } from '../api/client'
 import { formatDate } from '../utils/date'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -44,7 +44,7 @@ export default function StorageLimit() {
 
   useEffect(() => {
     getItems().then(setItems)
-    getRetentionDue()
+     getRetentionList()
       .then((rows) => {
         setDue(rows)
         setDueError('')
@@ -137,7 +137,7 @@ export default function StorageLimit() {
     <main className="max-w-[1280px] mx-auto px-20 py-10">
       <h1 className="text-[32px] font-semibold">Items past the storage limit</h1>
       <p className="text-muted">
-        Each category has its own storage period (default 30 days). Choose what happens to each item.
+        Each category has its own storage period (default 365 days). Choose what happens to each item.
       </p>
 
       <div className="flex gap-2 mt-6">
@@ -255,7 +255,7 @@ export default function StorageLimit() {
 
       <div className="bg-card border border-line rounded-2xl px-6 py-4 mt-6 text-sm flex items-center gap-3">
         <span className="text-xs font-semibold rounded-full px-2.5 py-1 bg-[#FEF3C7] text-[#B45309]">Note</span>
-        Sensitive items such as ID cards are always handed over to the authority. Each action is saved with the date.
+        Sensitive items such as ID cards are always handed over to the authority. Each action is saved.
       </div>
     </main>
   )

@@ -18,7 +18,7 @@ export default function AdminSettings() {
   const [users, setUsers] = useState<AppUser[] | null>(null)
   const [usersError, setUsersError] = useState('')
   const [search, setSearch] = useState('')
-  const [newCategory, setNewCategory] = useState({ name: '', days: '30', sensitive: false })
+  const [newCategory, setNewCategory] = useState({ name: '', days: '365', sensitive: false })
   const [newLocation, setNewLocation] = useState({ name: '', building: '' })
   const [version, setVersion] = useState(0) // increase to load everything again
   const [message, setMessage] = useState('')
@@ -48,7 +48,7 @@ export default function AdminSettings() {
     }
   }
 
-  const validDays = (value: string) => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 365
+  const validDays = (value: string) => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 3650
 
   const text = search.trim().toLowerCase()
   const shownUsers = (users ?? []).filter(
@@ -83,7 +83,7 @@ export default function AdminSettings() {
                   <input
                     type="number"
                     min={1}
-                    max={365}
+                    max={3650}
                     className={`${input} w-20`}
                     value={value}
                     onChange={(e) => setDays({ ...days, [c.category_id]: e.target.value })}
@@ -134,7 +134,7 @@ export default function AdminSettings() {
                     retention_days: Number(newCategory.days),
                     is_sensitive: newCategory.sensitive,
                   })
-                  setNewCategory({ name: '', days: '30', sensitive: false })
+                  setNewCategory({ name: '', days: '365', sensitive: false })
                 }, 'Category added.')
               }
               className={button}
