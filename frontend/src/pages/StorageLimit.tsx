@@ -1,12 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { disposeItem, getCategoryList, getItems, type Category, type DisposalOutcome, type Item } from '../api/client'
+import { disposeItem, getItems, getRetentionDue, type DisposalOutcome, type Item, type RetentionItem } from '../api/client'
 import { formatDate } from '../utils/date'
 
 const DAY = 24 * 60 * 60 * 1000
-const DEFAULT_RETENTION = 30 // days, same as the backend default
 
 type Tab = 'due' | 'expired' | 'processed'
+
+type Row = {
+  item_id: number
+  title: string
+  category_name: string
+  event_date: string
+  retention_until: string | null
+  storage_location: string | null
+  sensitive: boolean
+}
 
 const ACTIONS: { value: DisposalOutcome; label: string }[] = [
   { value: 'donated', label: 'Donate' },
@@ -17,12 +26,16 @@ const ACTIONS: { value: DisposalOutcome; label: string }[] = [
 const select = 'h-9 px-3 rounded-lg text-sm bg-white border border-line outline-none focus:border-primary'
 const columns = 'grid grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] gap-3 items-center px-6'
 
+// YYYY-MM-DD part of a date string
+const day = (date: string | null) => (date ?? '').slice(0, 10)
+
 export default function StorageLimit() {
   const [items, setItems] = useState<Item[] | null>(null)
-  const [categories, setCategories] = useState<Category[]>([])
-  const [version, setVersion] = useState(0) // increase to load the items again
-  const [now] = useState(() => Date.now())
-  const [tab, setTab] = useState<Tab>('due')
+  const [due, setDue] = useState<RetentionItem[]>([])
+  const [dueError, setDueError] = useState('')
+  const [version, setVersion] = useState(0) // increase to load the lists again
+  const [today] = useState(() => new Date())
+  const [tab, setTab] = useState<Tab>('expired')
   const [selected, setSelected] = useState<number[]>([])
   const [actions, setActions] = useState<Record<number, DisposalOutcome>>({})
   const [sending, setSending] = useState(false)
@@ -31,30 +44,46 @@ export default function StorageLimit() {
 
   useEffect(() => {
     getItems().then(setItems)
-    getCategoryList().then(setCategories).catch(() => { /* use the default storage period */ })
+    getRetentionDue()
+      .then((rows) => {
+        setDue(rows)
+        setDueError('')
+      })
+      .catch((err) => setDueError((err as Error).message))
   }, [version])
 
   if (items === null) return <p className="text-muted text-center mt-24">Loading items...</p>
 
-  const retention = (i: Item) =>
-    categories.find((c) => c.category_id === i.category_id)?.retention_days ?? DEFAULT_RETENTION
-  const daysIn = (i: Item) => Math.floor((now - new Date(i.event_date).getTime()) / DAY)
-  const daysLeft = (i: Item) => retention(i) - daysIn(i)
+  const todayStr = today.toLocaleDateString('en-CA')
+  const in7 = new Date(today)
+  in7.setDate(in7.getDate() + 7)
+  const in7Str = in7.toLocaleDateString('en-CA')
 
-  const found = items.filter((i) => i.item_type === 'found')
-  // Items with an approved claim are not listed: they wait for their owner
-  const waiting = found.filter((i) => i.status === 'open' || i.status === 'matched')
-  const lists: Record<Tab, Item[]> = {
-    due: waiting.filter((i) => daysLeft(i) > 0 && daysLeft(i) <= 7),
-    expired: waiting.filter((i) => daysLeft(i) <= 0),
-    processed: found.filter((i) => i.status === 'closed'),
+  // GET /retention/due has no is_sensitive, so we take it from the item list
+  const toRow = (r: RetentionItem): Row => ({
+    ...r,
+    sensitive: !!items.find((i) => i.item_id === r.item_id)?.is_sensitive,
+  })
+  const withDate = due.filter((r) => r.retention_until)
+
+  const lists: Record<Tab, Row[]> = {
+    expired: withDate.filter((r) => day(r.retention_until) <= todayStr).map(toRow),
+    due: withDate.filter((r) => day(r.retention_until) > todayStr && day(r.retention_until) <= in7Str).map(toRow),
+    processed: items
+      .filter((i) => i.item_type === 'found' && i.status === 'closed')
+      .map((i) => ({
+        item_id: i.item_id, title: i.title, category_name: i.category_name, event_date: i.event_date,
+        retention_until: null, storage_location: null, sensitive: !!i.is_sensitive,
+      })),
   }
   const rows = lists[tab]
-  const canAct = tab !== 'processed'
+  // Only items whose storage period has ended can be processed
+  const canAct = tab === 'expired'
+  const daysIn = (r: Row) => Math.floor((today.getTime() - new Date(r.event_date).getTime()) / DAY)
 
   // Sensitive items (for example ID cards) always go to the authority
-  const actionFor = (i: Item): DisposalOutcome =>
-    i.is_sensitive ? 'handed_to_authority' : actions[i.item_id] ?? 'donated'
+  const actionFor = (r: Row): DisposalOutcome =>
+    r.sensitive ? 'handed_to_authority' : actions[r.item_id] ?? 'donated'
 
   function changeTab(t: Tab) {
     setTab(t)
@@ -83,12 +112,12 @@ export default function StorageLimit() {
     setError('')
     const failed: string[] = []
     for (const id of selected) {
-      const item = rows.find((r) => r.item_id === id)
-      if (!item) continue
+      const row = rows.find((r) => r.item_id === id)
+      if (!row) continue
       try {
-        await disposeItem(id, actionFor(item))
+        await disposeItem(id, actionFor(row))
       } catch (err) {
-        failed.push(`${item.title}: ${(err as Error).message}`)
+        failed.push(`${row.title}: ${(err as Error).message}`)
       }
     }
     setSending(false)
@@ -99,8 +128,8 @@ export default function StorageLimit() {
   }
 
   const tabs: { value: Tab; label: string }[] = [
-    { value: 'due', label: 'Due in 7 days' },
     { value: 'expired', label: 'Expired' },
+    { value: 'due', label: 'Due in 7 days' },
     { value: 'processed', label: 'Processed' },
   ]
 
@@ -108,7 +137,7 @@ export default function StorageLimit() {
     <main className="max-w-[1280px] mx-auto px-20 py-10">
       <h1 className="text-[32px] font-semibold">Items past the storage limit</h1>
       <p className="text-muted">
-        Each category has its own storage period (default {DEFAULT_RETENTION} days). Choose what happens to each item.
+        Each category has its own storage period (default 30 days). Choose what happens to each item.
       </p>
 
       <div className="flex gap-2 mt-6">
@@ -125,6 +154,12 @@ export default function StorageLimit() {
         ))}
       </div>
 
+      {dueError && tab !== 'processed' && (
+        <p className="text-sm text-red-600 mt-4">The storage list is not available yet. ({dueError})</p>
+      )}
+      {tab === 'due' && !dueError && (
+        <p className="text-sm text-muted mt-4">These items can be processed after their storage period ends.</p>
+      )}
       {message && <p className="text-sm text-[#16A34A] mt-4">{message}</p>}
       {error && <p className="text-sm text-red-600 mt-4">Some items could not be processed. {error}</p>}
 
@@ -170,40 +205,48 @@ export default function StorageLimit() {
               <input type="checkbox" className="w-4 h-4 accent-primary" checked={selected.length === rows.length} onChange={toggleAll} />
             )}
           </span>
-          <span>Item</span><span>Category</span><span>Found</span><span>Days in storage</span>
+          <span>Item</span><span>Found</span><span>Storage ends</span><span>Shelf</span>
           <span>{canAct ? 'Action' : 'Status'}</span>
         </div>
 
         {rows.length === 0 ? (
           <p className="text-sm text-muted px-6 py-8 text-center">No items here.</p>
         ) : (
-          rows.map((i) => (
-            <div key={i.item_id} className={`${columns} h-14 text-sm border-b border-line last:border-b-0`}>
+          rows.map((r) => (
+            <div key={r.item_id} className={`${columns} h-16 text-sm border-b border-line last:border-b-0`}>
               <span>
                 {canAct && (
                   <input
                     type="checkbox"
                     className="w-4 h-4 accent-primary"
-                    checked={selected.includes(i.item_id)}
-                    onChange={() => toggle(i.item_id)}
+                    checked={selected.includes(r.item_id)}
+                    onChange={() => toggle(r.item_id)}
                   />
                 )}
               </span>
-              <Link to={`/items/${i.item_id}`} className="font-medium truncate hover:text-primary">{i.title}</Link>
-              <span className="truncate">{i.category_name}</span>
-              <span className="text-muted">{formatDate(i.event_date)}</span>
-              <span className={canAct ? 'font-semibold text-[#DC2626]' : 'text-muted'}>{daysIn(i)} days</span>
+              <span className="min-w-0">
+                <Link to={`/items/${r.item_id}`} className="block font-medium truncate hover:text-primary">{r.title}</Link>
+                <span className="block text-xs text-muted truncate">{r.category_name}</span>
+              </span>
+              <span className="text-muted">
+                {formatDate(r.event_date)}
+                <span className="block text-xs">{daysIn(r)} days ago</span>
+              </span>
+              <span className={canAct ? 'font-semibold text-[#DC2626]' : 'text-muted'}>
+                {r.retention_until ? formatDate(r.retention_until) : '—'}
+              </span>
+              <span className="text-muted truncate">{r.storage_location || '—'}</span>
               {canAct ? (
                 <select
                   className={`${select} w-full`}
-                  value={actionFor(i)}
-                  disabled={!!i.is_sensitive}
-                  onChange={(e) => setActions({ ...actions, [i.item_id]: e.target.value as DisposalOutcome })}
+                  value={actionFor(r)}
+                  disabled={r.sensitive}
+                  onChange={(e) => setActions({ ...actions, [r.item_id]: e.target.value as DisposalOutcome })}
                 >
                   {ACTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
                 </select>
               ) : (
-                <span className="text-muted">Closed</span>
+                <span className="text-muted">{tab === 'processed' ? 'Closed' : 'Waiting'}</span>
               )}
             </div>
           ))

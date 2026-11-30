@@ -174,7 +174,7 @@ export default function AdminSettings() {
                   run(async () => {
                     await addLocation({
                       location_name: newLocation.name.trim(),
-                      building: newLocation.building.trim() || null,
+                      building: newLocation.building.trim() || 'Unknown',
                     })
                     setNewLocation({ name: '', building: '' })
                   }, 'Location added.')

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getAllClaims, getCategoryList, getItems, type Category, type Claim, type Item } from '../api/client'
+import {
+  getAllClaims, getDashboardStats, getItems, getRetentionDue,
+  type Claim, type DashboardStats, type Item, type RetentionItem,
+} from '../api/client'
 import { useAuth } from '../auth/auth'
 import { timeAgo } from '../utils/date'
 
 const DAY = 24 * 60 * 60 * 1000
-const DEFAULT_RETENTION = 30 // days, same as the backend default
 
 const card = 'bg-card border border-line rounded-2xl'
 const pill = 'text-xs font-semibold rounded-full px-2.5 py-1'
@@ -39,7 +41,8 @@ export default function Dashboard() {
   const { user } = useAuth()
   const [items, setItems] = useState<Item[] | null>(null)
   const [claims, setClaims] = useState<Claim[] | null>(null)
-  const [categories, setCategories] = useState<Category[]>([])
+  const [due, setDue] = useState<RetentionItem[] | null>(null) // stays null until the endpoint works
+  const [stats, setStats] = useState<DashboardStats | null>(null) // stays null until the endpoint works
   const [error, setError] = useState('')
   const [now] = useState(() => Date.now())
 
@@ -51,7 +54,8 @@ export default function Dashboard() {
         setClaims([])
         setError((err as Error).message)
       })
-    getCategoryList().then(setCategories).catch(() => { /* use the default storage period */ })
+    getRetentionDue().then(setDue).catch(() => { /* not available yet */ })
+    getDashboardStats().then(setStats).catch(() => { /* not available yet */ })
   }, [])
 
   if (items === null || claims === null) return <p className="text-muted text-center mt-24">Loading dashboard...</p>
@@ -63,14 +67,9 @@ export default function Dashboard() {
   const returned = found.filter((i) => i.status === 'returned').length
   const returnRate = found.length ? Math.round((returned / found.length) * 100) : 0
 
-  // Storage period: event date + the category's retention days
-  const retention = (i: Item) =>
-    categories.find((c) => c.category_id === i.category_id)?.retention_days ?? DEFAULT_RETENTION
-  const daysLeft = (i: Item) =>
-    Math.ceil((new Date(i.event_date).getTime() + retention(i) * DAY - now) / DAY)
-  const unclaimed = inStorage.filter((i) => i.status !== 'claimed')
-  const dueSoon = unclaimed.filter((i) => daysLeft(i) <= 7)
-  const expired = dueSoon.filter((i) => daysLeft(i) <= 0).length
+  // Storage period, from retention_until (GET /retention/due)
+  const today = new Date(now).toLocaleDateString('en-CA')
+  const expired = (due ?? []).filter((r) => r.retention_until && r.retention_until.slice(0, 10) <= today).length
 
   // Claims
   const pending = claims.filter((c) => c.status === 'pending')
@@ -106,12 +105,21 @@ export default function Dashboard() {
           note={`${waitingLong} waiting over 24 h`}
           color={waitingLong ? 'text-[#B45309]' : 'text-muted'}
         />
-        <Stat label="Handed over" value={returned} note={`Return rate ${returnRate}%`} color="text-[#16A34A]" />
+        {stats ? (
+          <Stat
+            label="Handed over this week"
+            value={stats.handed_over_this_week}
+            note={`Avg. return time ${Math.round(stats.avg_return_days * 10) / 10} days · Return rate ${returnRate}%`}
+            color="text-[#16A34A]"
+          />
+        ) : (
+          <Stat label="Handed over" value={returned} note={`Return rate ${returnRate}%`} color="text-[#16A34A]" />
+        )}
         <Stat
           label="Reaching storage limit"
-          value={dueSoon.length}
-          note={expired ? `${expired} already expired` : 'Within 7 days'}
-          color={dueSoon.length ? 'text-[#DC2626]' : 'text-muted'}
+          value={due ? due.length : '—'}
+          note={!due ? 'Not available yet' : expired ? `${expired} already expired` : 'Within 7 days'}
+          color={due && due.length ? 'text-[#DC2626]' : 'text-muted'}
         />
       </div>
 

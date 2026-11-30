@@ -324,3 +324,21 @@ export const markNotificationRead = (id: number) =>
 
 export const markAllNotificationsRead = () =>
   send<unknown>('/notifications/read-all', { method: 'PATCH' })
+
+// ---------- Retention and dashboard (Enes) ----------
+
+// Found items whose storage period ends within 7 days or has already ended
+export type RetentionItem = {
+  item_id: number
+  title: string
+  category_name: string
+  event_date: string
+  retention_until: string | null
+  storage_location: string | null
+}
+
+export const getRetentionDue = () => send<RetentionItem[]>('/retention/due')
+
+export type DashboardStats = { avg_return_days: number; handed_over_this_week: number }
+
+export const getDashboardStats = () => send<DashboardStats>('/dashboard/stats')
