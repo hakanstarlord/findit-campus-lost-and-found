@@ -115,6 +115,7 @@ export default function ClaimReview() {
                   <p className="text-sm text-muted">
                     {item.category_name}{item.color ? ` · ${item.color}` : ''} · Found at {place} · {formatDate(item.event_date)}
                   </p>
+              <p className="text-sm mt-2">{item.description}</p>
               {item.storage_location && (
                     <p className="text-sm text-muted mt-1">Storage shelf: {item.storage_location}</p>
                   )}
