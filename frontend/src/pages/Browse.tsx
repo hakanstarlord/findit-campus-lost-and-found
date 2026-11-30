@@ -6,6 +6,13 @@ import ItemCard from '../components/ItemCard'
 const chip = 'h-9 px-4 rounded-full text-sm border'
 const dropdown = 'h-9 px-3 rounded-full text-sm bg-card border border-line outline-none focus:border-primary'
 
+// The date `days` days before `from`, as YYYY-MM-DD in local time
+function daysBefore(from: Date, days: number) {
+  const d = new Date(from)
+  d.setDate(d.getDate() - days)
+  return d.toLocaleDateString('en-CA')
+}
+
 export default function Browse() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
@@ -19,7 +26,7 @@ export default function Browse() {
   const [color, setColor] = useState('')
   const [sort, setSort] = useState('newest')
   const [date, setDate] = useState('') // '' = any date, otherwise number of days
-  const [now] = useState(() => Date.now())
+  const [today] = useState(() => new Date())
 
   useEffect(() => {
     getItems().then(setItems)
@@ -53,7 +60,8 @@ export default function Browse() {
       if (category && i.category_id !== category) return false
       if (location && i.location_id !== Number(location)) return false
       if (color && i.color !== color) return false
-      if (date && now - new Date(i.event_date).getTime() > Number(date) * 24 * 60 * 60 * 1000) return false
+      // event_date is a day, so compare days, not hours
+      if (date && i.event_date.slice(0, 10) < daysBefore(today, Number(date))) return false
       if (!text) return true
       return [i.title, i.description, i.category_name, i.location_name, i.brand, i.color]
         .some((v) => v?.toLowerCase().includes(text))
@@ -99,7 +107,7 @@ export default function Browse() {
           </select>
           <select className={dropdown} value={date} onChange={(e) => setDate(e.target.value)}>
             <option value="">Any date</option>
-            <option value="1">Last 24 hours</option>
+            <option value="1">Since yesterday</option>
             <option value="7">Last 7 days</option>
             <option value="30">Last 30 days</option>
           </select>

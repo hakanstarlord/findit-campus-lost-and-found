@@ -264,3 +264,92 @@ export const verifyClaim = (claimId: number, status: 'approved' | 'rejected', ve
     method: 'PATCH',
     body: JSON.stringify({ status, verification_note }),
   })
+
+// ---------- Categories with storage period ----------
+
+export type Category = {
+  category_id: number
+  category_name: string
+  retention_days: number
+  is_sensitive: boolean | number
+}
+
+export const getCategoryList = () => send<Category[]>('/categories')
+
+// ---------- Storage limit ----------
+
+export type DisposalOutcome = 'donated' | 'destroyed' | 'handed_to_authority'
+
+export const disposeItem = (itemId: number, disposal_outcome: DisposalOutcome) =>
+  send<unknown>(`/items/${itemId}/dispose`, {
+    method: 'PATCH',
+    body: JSON.stringify({ disposal_outcome }),
+  })
+
+// ---------- Admin settings ----------
+
+export type CampusLocation = { location_id: number; location_name: string; building: string | null }
+export type AppUser = { user_id: number; full_name: string; email: string; role: Role }
+
+export const getLocationList = () => send<CampusLocation[]>('/locations')
+
+export const updateCategory = (id: number, retention_days: number) =>
+  send<unknown>(`/categories/${id}`, { method: 'PATCH', body: JSON.stringify({ retention_days }) })
+
+export const addCategory = (data: { category_name: string; retention_days: number; is_sensitive: boolean }) =>
+  send<unknown>('/categories', { method: 'POST', body: JSON.stringify(data) })
+
+export const addLocation = (data: { location_name: string; building: string | null }) =>
+  send<unknown>('/locations', { method: 'POST', body: JSON.stringify(data) })
+
+export const getUsers = () => send<AppUser[]>('/users')
+
+export const updateUserRole = (id: number, role: Role) =>
+  send<unknown>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) })
+
+// ---------- Notifications ----------
+
+export type AppNotification = {
+  notification_id: number
+  title: string
+  message: string
+  is_read: boolean | number
+  created_at: string
+}
+
+export const getMyNotifications = () => send<AppNotification[]>('/notifications/me')
+
+export const markNotificationRead = (id: number) =>
+  send<unknown>(`/notifications/${id}/read`, { method: 'PATCH' })
+
+export const markAllNotificationsRead = () =>
+  send<unknown>('/notifications/read-all', { method: 'PATCH' })
+
+// ---------- Retention and dashboard (Enes) ----------
+
+// Found items whose storage period ends within 7 days or has already ended
+export type RetentionItem = {
+  item_id: number
+  title: string
+  category_name: string
+  event_date: string
+  retention_until: string | null
+  storage_location: string | null
+}
+
+// Without days: only expired items. With days: items whose storage period ends within that many days.
+export const getRetentionDue = (days?: number) =>
+  send<RetentionItem[]>(days ? `/retention/due?days=${days}` : '/retention/due')
+
+// Expired items and items that expire within 7 days, without duplicates
+export async function getRetentionList(): Promise<RetentionItem[]> {
+  const [expired, soon] = await Promise.all([getRetentionDue(), getRetentionDue(7)])
+  const all = new Map<number, RetentionItem>()
+  for (const r of [...expired, ...soon]) all.set(r.item_id, r)
+  return [...all.values()]
+}
+
+// avg_return_days is null when nothing has been handed over yet
+export type DashboardStats = { avg_return_days: number | null; handed_over_this_week: number }
+
+export const getDashboardStats = () => send<DashboardStats>('/dashboard/stats')
