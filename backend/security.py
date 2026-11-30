@@ -118,3 +118,10 @@ def require_roles(*allowed_roles):
         return current_user
 
     return role_checker
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)
+):
+    if credentials is None:
+        return None
+
+    return get_current_user(credentials)
