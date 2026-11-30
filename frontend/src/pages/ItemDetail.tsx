@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { getItem, type Item } from '../api/client'
 import { useAuth } from '../auth/auth'
 import { LockIcon, SensitiveBadge, StatusBadge } from '../components/ItemCard'
+import ItemImage from '../components/ItemImage'
 import { formatDate, timeAgo } from '../utils/date'
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -59,14 +60,15 @@ export default function ItemDetail() {
 
       <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-12 mt-4">
         <div className="aspect-[4/3] bg-sand rounded-2xl overflow-hidden flex flex-col items-center justify-center text-muted">
-          {item.is_sensitive ? (
+          {/* Officers and admins get the photo of sensitive items too, others see the lock */}
+          {item.image_url ? (
+            <ItemImage url={item.image_url} alt={item.title} className="w-full h-full object-cover" />
+          ) : item.is_sensitive ? (
             <>
               <LockIcon size={32} />
               <span className="text-sm mt-2">Photo hidden for privacy</span>
             </>
-          ) : (
-            item.image_url && <img src={item.image_url} alt={item.title} className="w-full h-full object-cover" />
-          )}
+          ) : null}
         </div>
 
         <div>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getItems, getMyClaims, type Claim, type Item } from '../api/client'
 import { useAuth } from '../auth/auth'
 import { formatDate } from '../utils/date'
+import ItemImage from '../components/ItemImage'
 
 type Tab = 'all' | 'pending' | 'approved' | 'rejected' | 'reports'
 
@@ -15,6 +16,7 @@ type Row = {
   text: string
   action: ReactNode
   highlight?: boolean
+  imageUrl?: string | null
 }
 
 const pill = 'text-xs font-semibold rounded-full px-2.5 py-1'
@@ -80,6 +82,7 @@ function reportRow(i: Item): Row {
     key: `i${i.item_id}`, tab: 'reports', date: i.created_at,
     badge: <span className={`${pill} bg-sand text-muted`}>{type} · {STATUS_LABEL[i.status]}</span>,
     title: i.title,
+    imageUrl: i.image_url,
     text: `Reported on ${formatDate(i.created_at)}${extra ? ` · ${extra}` : ''}`,
     action: <Link to={`/items/${i.item_id}`} className={button}>View report</Link>,
   }
@@ -103,7 +106,11 @@ export default function MyClaims() {
   }, [])
 
   const rows = [
-    ...(claims ?? []).map(claimRow),
+      // Claims have no photo address, so take it from the item list
+    ...(claims ?? []).map((c) => ({
+      ...claimRow(c),
+      imageUrl: (items ?? []).find((i) => i.item_id === c.item_id)?.image_url ?? null,
+    })),
     ...(items ?? []).filter((i) => i.user_id === user?.id).map(reportRow),
   ].sort((a, b) => b.date.localeCompare(a.date))
 
@@ -153,7 +160,9 @@ export default function MyClaims() {
               key={r.key}
               className={`bg-card border rounded-2xl p-5 flex items-center gap-5 ${r.highlight ? 'border-primary' : 'border-line'}`}
             >
-              <div className="w-16 h-16 rounded-lg bg-sand shrink-0" />
+              <div className="w-16 h-16 rounded-lg bg-sand shrink-0 overflow-hidden">
+                {r.imageUrl && <ItemImage url={r.imageUrl} alt={r.title} className="w-full h-full object-cover" />}
+              </div>
               <div className="flex-1 min-w-0">
                 {r.badge}
                 <p className="font-semibold mt-2 truncate">{r.title}</p>

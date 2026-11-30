@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { Item } from '../api/client'
 import { timeAgo } from '../utils/date'
+import ItemImage from './ItemImage'
 
 export function LockIcon({ size = 20 }: { size?: number }) {
   return (
@@ -37,7 +38,7 @@ export default function ItemCard({ item }: { item: Item }) {
             <span className="text-xs mt-2">Photo hidden for privacy</span>
           </>
         ) : (
-          item.image_url && <img src={item.image_url} alt={item.title} className="w-full h-full object-cover" />
+          item.image_url && <ItemImage url={item.image_url} alt={item.title} className="w-full h-full object-cover" />
         )}
         <div className="absolute top-3 left-3">
           <StatusBadge item={item} />

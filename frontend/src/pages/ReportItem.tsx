@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { COLORS, createItem, getCategories, getLocations, type Option } from '../api/client'
+import { COLORS, createItem, getCategories, getLocations, uploadImage, type Option } from '../api/client'
 
 const input = 'w-full h-12 bg-white border border-line rounded-lg px-4 text-base outline-none focus:border-primary'
 const label = 'block text-sm font-medium mb-2'
+
+// Same limits as the backend
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_PHOTO = 5 * 1024 * 1024 // 5 MB
 
 const TEXT = {
   lost: {
@@ -42,6 +46,27 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
   })
   const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [error, setError] = useState('')
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [preview, setPreview] = useState('')
+  const [photoError, setPhotoError] = useState('')
+
+  function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // so the same file can be chosen again
+    if (!file) return
+    if (!PHOTO_TYPES.includes(file.type)) return setPhotoError('Please choose a JPEG, PNG or WebP image.')
+    if (file.size > MAX_PHOTO) return setPhotoError('The photo must be 5 MB or smaller.')
+    setPhotoError('')
+    if (preview) URL.revokeObjectURL(preview)
+    setPhoto(file)
+    setPreview(URL.createObjectURL(file))
+  }
+
+  function removePhoto() {
+    if (preview) URL.revokeObjectURL(preview)
+    setPhoto(null)
+    setPreview('')
+  }
 
   useEffect(() => {
     getCategories().then(setCategories)
@@ -54,7 +79,9 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setStatus('sending')
-    try {
+        try {
+      // Upload the photo first, then send its address with the report
+      const image_url = photo ? await uploadImage(photo) : null
       await createItem({
         item_type: type,
         title: form.title,
@@ -64,7 +91,7 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
         brand: form.brand || null,
         event_date: form.event_date,
         description: form.description,
-        image_url: null,
+        image_url,
       })
       setStatus('done')
     } catch (err) {
@@ -149,14 +176,28 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
           />
         </div>
 
-        {type === 'found' && (
-          <div>
-            <label className={label}>Photo</label>
-            <div className="h-16 border border-dashed border-line rounded-lg flex items-center justify-center text-sm text-muted bg-white">
-              Photo upload will be available soon.
-            </div>
+        <div>
+          <label className={label}>Photo (optional)</label>
+          <label className="h-20 border border-dashed border-line rounded-lg flex items-center justify-center gap-3 px-4 text-sm bg-white cursor-pointer hover:border-primary">
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={pickPhoto} />
+            {photo ? (
+              <>
+                <img src={preview} alt="" className="h-14 w-14 object-cover rounded-md" />
+                <span className="truncate">{photo.name}</span>
+                <span className="text-primary font-medium shrink-0">Change</span>
+              </>
+            ) : (
+              <span className="text-primary font-medium">Click to upload a photo</span>
+            )}
+          </label>
+          <div className="flex justify-between mt-1">
+            <p className="text-xs text-muted">JPEG, PNG or WebP, up to 5 MB.</p>
+            {photo && (
+              <button type="button" onClick={removePhoto} className="text-xs text-muted hover:text-primary">Remove photo</button>
+            )}
           </div>
-        )}
+          {photoError && <p className="text-sm text-red-600 mt-1">{photoError}</p>}
+        </div>
 
         {status === 'error' && (
         <p className="text-sm text-red-600">Could not send the report. {error}</p>
