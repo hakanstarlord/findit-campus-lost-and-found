@@ -13,6 +13,7 @@ import StaffClaims from './pages/StaffClaims'
 import ClaimReview from './pages/ClaimReview'
 import Dashboard from './pages/Dashboard'
 import StorageLimit from './pages/StorageLimit'
+import AdminSettings from './pages/AdminSettings'
 import ReportItem from './pages/ReportItem'
 
 function ComingSoon({ title }: { title: string }) {
@@ -46,7 +47,7 @@ export default function App() {
               </Route>
 
               <Route element={<RequireAuth roles={['admin']} />}>
-                <Route path="/admin" element={<ComingSoon title="Admin settings" />} />
+              <Route path="/admin" element={<AdminSettings />} />
               </Route>
             </Route>
           </Route>

@@ -285,3 +285,24 @@ export const disposeItem = (itemId: number, disposal_outcome: DisposalOutcome) =
     method: 'PATCH',
     body: JSON.stringify({ disposal_outcome }),
   })
+
+// ---------- Admin settings ----------
+
+export type CampusLocation = { location_id: number; location_name: string; building: string | null }
+export type AppUser = { user_id: number; full_name: string; email: string; role: Role }
+
+export const getLocationList = () => send<CampusLocation[]>('/locations')
+
+export const updateCategory = (id: number, retention_days: number) =>
+  send<unknown>(`/categories/${id}`, { method: 'PATCH', body: JSON.stringify({ retention_days }) })
+
+export const addCategory = (data: { category_name: string; retention_days: number; is_sensitive: boolean }) =>
+  send<unknown>('/categories', { method: 'POST', body: JSON.stringify(data) })
+
+export const addLocation = (data: { location_name: string; building: string | null }) =>
+  send<unknown>('/locations', { method: 'POST', body: JSON.stringify(data) })
+
+export const getUsers = () => send<AppUser[]>('/users')
+
+export const updateUserRole = (id: number, role: Role) =>
+  send<unknown>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) })

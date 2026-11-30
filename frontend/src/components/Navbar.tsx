@@ -43,10 +43,10 @@ export default function Navbar() {
           </svg>
         </Link>
       )}
-      <div className="ml-5 w-10 h-10 rounded-full bg-sand flex items-center justify-center text-sm font-semibold" title={user?.email}>
+      <div className="ml-5 w-10 h-10 shrink-0 rounded-full bg-sand flex items-center justify-center text-sm font-semibold" title={user?.email}>
         {initials}
       </div>
-      <button onClick={() => { logout(); navigate('/login') }} className="ml-4 text-sm text-muted hover:text-primary">
+      <button onClick={() => { logout(); navigate('/login') }} className="ml-4 text-sm text-muted hover:text-primary whitespace-nowrap">
         Log out
       </button>
     </header>
