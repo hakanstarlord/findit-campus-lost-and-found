@@ -116,6 +116,10 @@ export type Item = {
   is_sensitive: boolean
   location_name: string
   building: string | null
+  // Only sent to officers and admins by GET /items/{id}
+  qr_code?: string | null
+  storage_location?: string | null
+  retention_until?: string | null
 }
 
 // Used only when the backend is not running
@@ -216,6 +220,18 @@ export async function uploadImage(file: File): Promise<string> {
   if (!res.ok) throw new Error(await errorMessage(res))
   const data = (await res.json()) as { image_url: string }
   return data.image_url
+}
+// Loads a photo and returns a local address for <img>.
+// The token is sent because photos of sensitive items are only for officers and admins,
+// and an <img> tag cannot send a token by itself.
+export async function fetchImage(imageUrl: string): Promise<string> {
+  const url = imageUrl.startsWith('http') ? imageUrl : `${API_URL}${imageUrl}`
+  const token = getToken()
+  let res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  // An old or wrong token gives 401. Public photos still work without it.
+  if (res.status === 401) res = await fetch(url)
+  if (!res.ok) throw new Error('Photo not available')
+  return URL.createObjectURL(await res.blob())
 }
 
 // ---------- Auth ----------

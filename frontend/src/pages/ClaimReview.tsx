@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { getAllClaims, getItem, verifyClaim, type Claim, type Item } from '../api/client'
 import ClaimBadge from '../components/ClaimBadge'
 import { LockIcon } from '../components/ItemCard'
+import ItemImage from '../components/ItemImage'
 import { formatDate } from '../utils/date'
 
 const card = 'bg-card border border-line rounded-2xl p-6'
@@ -101,11 +102,11 @@ export default function ClaimReview() {
         <div className="flex flex-col gap-6">
           <div className={`${card} flex items-center gap-5`}>
             <div className="w-20 h-20 rounded-lg bg-sand flex items-center justify-center text-muted overflow-hidden shrink-0">
-              {item?.is_sensitive ? (
+            {item?.image_url ? (
+                <ItemImage url={item.image_url} alt={current.item_title} className="w-full h-full object-cover" />
+              ) : item?.is_sensitive ? (
                 <LockIcon />
-              ) : (
-                item?.image_url && <img src={item.image_url} alt={current.item_title} className="w-full h-full object-cover" />
-              )}
+              ) : null}
             </div>
             <div>
               <p className="text-lg font-semibold">{current.item_title}</p>
@@ -114,7 +115,9 @@ export default function ClaimReview() {
                   <p className="text-sm text-muted">
                     {item.category_name}{item.color ? ` · ${item.color}` : ''} · Found at {place} · {formatDate(item.event_date)}
                   </p>
-                  <p className="text-sm mt-2">{item.description}</p>
+              {item.storage_location && (
+                    <p className="text-sm text-muted mt-1">Storage shelf: {item.storage_location}</p>
+                  )}
                 </>
               )}
             </div>

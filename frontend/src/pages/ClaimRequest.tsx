@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { createClaim, getItem, type Item } from '../api/client'
 import { useAuth } from '../auth/auth'
 import { LockIcon } from '../components/ItemCard'
+import ItemImage from '../components/ItemImage'
 import { timeAgo } from '../utils/date'
 
 const MIN_LENGTH = 10 // same as the backend
@@ -71,7 +72,7 @@ export default function ClaimRequest() {
             {item.is_sensitive ? (
               <LockIcon />
             ) : (
-              item.image_url && <img src={item.image_url} alt={item.title} className="w-full h-full object-cover" />
+              item.image_url && <ItemImage url={item.image_url} alt={item.title} className="w-full h-full object-cover" />
             )}
           </div>
           <div>
