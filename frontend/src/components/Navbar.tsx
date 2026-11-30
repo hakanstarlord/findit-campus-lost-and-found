@@ -44,8 +44,12 @@ export default function Navbar() {
           </>
         )}
       </nav>
-      <Link to="/report-lost" className="bg-primary text-white text-sm font-semibold rounded-lg h-10 px-5 flex items-center shrink-0 whitespace-nowrap">
-        Report item
+      {/* Officers and admins add found items, students and staff report lost ones (Figma) */}
+      <Link
+        to={staff ? '/report-found' : '/report-lost'}
+        className="bg-primary text-white text-sm font-semibold rounded-lg h-10 px-5 flex items-center shrink-0 whitespace-nowrap"
+      >
+        {staff ? '+ Add found item' : 'Report item'}
       </Link>
             {!staff && (
         <Link to="/notifications" className="ml-5 relative w-10 h-10 flex items-center justify-center" title="Notifications">
