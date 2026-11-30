@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from typing import Optional, Literal
 from uuid import uuid4
 from mysql.connector import IntegrityError
+from security import get_optional_current_user
 
 from security import (
     hash_password,
@@ -139,7 +140,10 @@ def get_items():
 
 
 @app.get("/items/{item_id}")
-def get_item(item_id: int):
+def get_item(
+    item_id: int,
+    current_user: dict | None = Depends(get_optional_current_user)
+):
     connection = get_db_connection()
     cursor = connection.cursor(dictionary=True)
 
@@ -156,6 +160,16 @@ def get_item(item_id: int):
                 status_code=404,
                 detail="Item not found"
             )
+
+        if current_user and current_user["role"] in ("officer", "admin"):
+            cursor.execute(
+                "SELECT description FROM items WHERE item_id = %s",
+                (item_id,)
+            )
+            original_item = cursor.fetchone()
+
+            if original_item:
+                item["description"] = original_item["description"]
 
         return item
 

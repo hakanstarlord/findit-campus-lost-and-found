@@ -574,7 +574,7 @@ The authenticated user's ID and role can be retrieved using `GET /auth/me`.
 - Brand information can be used by the matching module.
 - Found items receive a unique QR identifier.
 - The retention date is calculated using the category retention period and the reported found date.
-- For categories marked as sensitive, the item title is replaced with the category name, while the description, brand and image URL are hidden from all clients of the public item endpoints regardless of authentication status.
+- For sensitive categories, public item responses hide the original title, description, brand and image URL. Authenticated officers and admins can view the original description through GET /items/{item_id}. Other sensitive fields remain hidden, and GET /items continues to hide sensitive information for all users.
 - Storage locations and disposal outcomes are supported by the database.
 - Sample users are for development and testing only.
 - The default retention period is currently 30 days as a temporary development value.
