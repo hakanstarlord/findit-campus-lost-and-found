@@ -12,6 +12,7 @@ import MyClaims from './pages/MyClaims'
 import StaffClaims from './pages/StaffClaims'
 import ClaimReview from './pages/ClaimReview'
 import Dashboard from './pages/Dashboard'
+import StorageLimit from './pages/StorageLimit'
 import ReportItem from './pages/ReportItem'
 
 function ComingSoon({ title }: { title: string }) {
@@ -41,6 +42,7 @@ export default function App() {
               <Route path="/staff" element={<Dashboard />} />
                 <Route path="/staff/claims" element={<StaffClaims />} />
                 <Route path="/staff/claims/:id" element={<ClaimReview />} />
+                <Route path="/staff/storage" element={<StorageLimit />} />
               </Route>
 
               <Route element={<RequireAuth roles={['admin']} />}>

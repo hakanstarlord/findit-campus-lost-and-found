@@ -15,12 +15,13 @@ export default function Navbar() {
       {staff && (
         <span className="ml-2 text-xs font-semibold text-primary bg-sand rounded-full px-2.5 py-1 capitalize">{user?.role}</span>
       )}
-      <nav className="mx-auto flex gap-10">
+        <nav className="mx-auto flex gap-8 px-6 whitespace-nowrap">
         {staff ? (
           <>
             <NavLink to="/staff" end className={link}>Dashboard</NavLink>
             <NavLink to="/browse" className={link}>Items</NavLink>
             <NavLink to="/staff/claims" className={link}>Claims</NavLink>
+            <NavLink to="/staff/storage" className={link}>Storage</NavLink>
             {user?.role === 'admin' && <NavLink to="/admin" className={link}>Settings</NavLink>}
           </>
         ) : (
@@ -31,7 +32,7 @@ export default function Navbar() {
           </>
         )}
       </nav>
-      <Link to="/report-lost" className="bg-primary text-white text-sm font-semibold rounded-lg h-10 px-5 flex items-center">
+      <Link to="/report-lost" className="bg-primary text-white text-sm font-semibold rounded-lg h-10 px-5 flex items-center shrink-0 whitespace-nowrap">
         Report item
       </Link>
             {!staff && (

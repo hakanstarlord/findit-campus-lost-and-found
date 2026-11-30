@@ -275,3 +275,13 @@ export type Category = {
 }
 
 export const getCategoryList = () => send<Category[]>('/categories')
+
+// ---------- Storage limit ----------
+
+export type DisposalOutcome = 'donated' | 'destroyed' | 'handed_to_authority'
+
+export const disposeItem = (itemId: number, disposal_outcome: DisposalOutcome) =>
+  send<unknown>(`/items/${itemId}/dispose`, {
+    method: 'PATCH',
+    body: JSON.stringify({ disposal_outcome }),
+  })
