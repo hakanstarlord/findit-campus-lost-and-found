@@ -22,7 +22,7 @@ export default function Navbar() {
   }, [pathname, staff])
 
   return (
-    <header className="h-[72px] bg-card border-b border-line flex items-center px-20">
+    <header className="h-[72px] bg-card border-b border-line flex items-center px-20 print:hidden">
       <Link to="/" className="text-2xl font-bold">FindIt</Link>
       {staff && (
         <span className="ml-2 text-xs font-semibold text-primary bg-sand rounded-full px-2.5 py-1 capitalize">{user?.role}</span>

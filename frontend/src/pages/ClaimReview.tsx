@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getAllClaims, getItem, verifyClaim, type Claim, type Item } from '../api/client'
+import { getAllClaims, getItem, handOverClaim, verifyClaim, type Claim, type Item } from '../api/client'
 import ClaimBadge from '../components/ClaimBadge'
 import { LockIcon } from '../components/ItemCard'
 import ItemImage from '../components/ItemImage'
 import { formatDate } from '../utils/date'
 
 const card = 'bg-card border border-line rounded-2xl p-6'
+const field = 'w-full h-11 bg-white border border-line rounded-lg px-3 text-sm outline-none focus:border-primary'
 
 // 28/11/2026, 09:12
 function dateTime(date: string) {
@@ -25,6 +26,13 @@ export default function ClaimReview() {
   const [checks, setChecks] = useState({ contents: false, details: false })
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  // Handover
+  const [qr, setQr] = useState('')
+  const [idChecked, setIdChecked] = useState(false)
+  const [handoverNote, setHandoverNote] = useState('')
+  const [handing, setHanding] = useState(false)
+  const [handoverError, setHandoverError] = useState('')
+  const [handedAt, setHandedAt] = useState('')
 
   useEffect(() => {
     let active = true
@@ -65,6 +73,8 @@ export default function ClaimReview() {
 
   const current = claim
   const pending = current.status === 'pending'
+  const approved = current.status === 'approved'
+  const returned = item?.status === 'returned' || handedAt !== ''
   const place = item && item.building && item.building !== 'Unknown'
     ? `${item.location_name}, ${item.building}`
     : item?.location_name
@@ -81,6 +91,21 @@ export default function ClaimReview() {
       setError((err as Error).message)
     } finally {
       setSending(false)
+    }
+  }
+
+  async function handOver(e: React.FormEvent) {
+    e.preventDefault()
+    setHanding(true)
+    setHandoverError('')
+    try {
+      const result = await handOverClaim(current.claim_id, qr.trim(), handoverNote.trim())
+      setHandedAt(result.handover_date)
+      setVersion((v) => v + 1) // load the item again, it is now returned
+    } catch (err) {
+      setHandoverError((err as Error).message)
+    } finally {
+      setHanding(false)
     }
   }
 
@@ -102,7 +127,7 @@ export default function ClaimReview() {
         <div className="flex flex-col gap-6">
           <div className={`${card} flex items-center gap-5`}>
             <div className="w-20 h-20 rounded-lg bg-sand flex items-center justify-center text-muted overflow-hidden shrink-0">
-            {item?.image_url ? (
+              {item?.image_url ? (
                 <ItemImage url={item.image_url} alt={current.item_title} className="w-full h-full object-cover" />
               ) : item?.is_sensitive ? (
                 <LockIcon />
@@ -115,8 +140,8 @@ export default function ClaimReview() {
                   <p className="text-sm text-muted">
                     {item.category_name}{item.color ? ` · ${item.color}` : ''} · Found at {place} · {formatDate(item.event_date)}
                   </p>
-              <p className="text-sm mt-2">{item.description}</p>
-              {item.storage_location && (
+                  <p className="text-sm mt-2">{item.description}</p>
+                  {item.storage_location && (
                     <p className="text-sm text-muted mt-1">Storage shelf: {item.storage_location}</p>
                   )}
                 </>
@@ -160,7 +185,7 @@ export default function ClaimReview() {
             <h2 className="font-semibold">1. Decision</h2>
             {pending ? (
               <>
-               <label className="block text-sm font-medium mt-4 mb-2">Reason (the claimant will see this)</label>
+                <label className="block text-sm font-medium mt-4 mb-2">Reason (the claimant will see this)</label>
                 <textarea
                   className="w-full h-20 bg-white border border-line rounded-lg px-4 py-3 text-sm outline-none focus:border-primary"
                   placeholder="e.g. The description does not match the contents."
@@ -192,7 +217,7 @@ export default function ClaimReview() {
             ) : (
               <div className="text-sm mt-3">
                 <p>
-                  {current.status === 'approved' ? 'Approved' : 'Rejected'}
+                  {current.status === 'rejected' ? 'Rejected' : 'Approved'}
                   {current.verified_at ? ` on ${dateTime(current.verified_at)}` : ''}
                 </p>
                 {current.verification_note && <p className="text-muted mt-1">Note: {current.verification_note}</p>}
@@ -202,22 +227,56 @@ export default function ClaimReview() {
 
           <div className={card}>
             <h2 className="font-semibold">2. Handover</h2>
-            <p className="text-sm text-muted">
-              {current.status === 'approved' ? 'Handover will be available soon.' : 'Available after approval.'}
-            </p>
-            <div className="flex gap-2 mt-4 opacity-60">
-              <input disabled placeholder="Item QR" className="flex-1 min-w-0 h-11 bg-white border border-line rounded-lg px-3 text-sm" />
-              <button disabled className="h-11 px-4 rounded-lg border border-line bg-white text-sm font-medium text-primary">
-                Scan item QR
-              </button>
-            </div>
-            <label className="flex items-center gap-3 text-sm mt-3 opacity-60">
-              <input type="checkbox" disabled className="w-5 h-5" />
-              ID card checked and name matches
-            </label>
-            <button disabled className="w-full mt-4 h-11 rounded-lg bg-primary text-white font-semibold opacity-40">
-              Confirm handover
-            </button>
+            {returned ? (
+              <div className="text-sm mt-3">
+                <p className="font-medium text-[#15803D]">
+                  Handed over{handedAt ? ` on ${dateTime(handedAt)}` : ''}
+                </p>
+                <p className="text-muted mt-1">The item is marked as returned to its owner.</p>
+              </div>
+            ) : (
+              <form onSubmit={handOver}>
+                <p className="text-sm text-muted">
+                  {approved
+                    ? 'Scan the QR label on the item, or type its code. Then check the ID card.'
+                    : 'Available after approval.'}
+                </p>
+                <fieldset disabled={!approved || handing} className="disabled:opacity-60">
+                  <label className="block text-sm font-medium mt-4 mb-2">Item QR code</label>
+                  {/* A handheld QR scanner types the code into this field */}
+                  <input
+                    className={field}
+                    placeholder="Scan or type the code"
+                    value={qr}
+                    onChange={(e) => setQr(e.target.value)}
+                  />
+                  <label className="flex items-center gap-3 text-sm mt-3">
+                    <input
+                      type="checkbox"
+                      className="w-5 h-5 accent-primary"
+                      checked={idChecked}
+                      onChange={(e) => setIdChecked(e.target.checked)}
+                    />
+                    ID card checked and name matches
+                  </label>
+                  <label className="block text-sm font-medium mt-4 mb-2">Note (optional)</label>
+                  <input
+                    className={field}
+                    placeholder="e.g. Collected by the owner"
+                    maxLength={500}
+                    value={handoverNote}
+                    onChange={(e) => setHandoverNote(e.target.value)}
+                  />
+                  <button
+                    disabled={!qr.trim() || !idChecked}
+                    className="w-full mt-4 h-11 rounded-lg bg-primary text-white font-semibold disabled:opacity-40"
+                  >
+                    {handing ? 'Saving...' : 'Confirm handover'}
+                  </button>
+                </fieldset>
+                {handoverError && <p className="text-sm text-red-600 mt-3">{handoverError}</p>}
+              </form>
+            )}
           </div>
         </div>
       </div>

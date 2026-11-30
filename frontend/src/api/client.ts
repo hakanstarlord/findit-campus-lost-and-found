@@ -302,6 +302,16 @@ export const verifyClaim = (claimId: number, status: 'approved' | 'rejected', ve
     body: JSON.stringify({ status, verification_note }),
   })
 
+
+// The officer scans or types the QR code on the item. The backend checks it,
+// saves the handover and marks the item as returned.
+// Wrong QR gives 400, a claim that is not approved or already handed over gives 409.
+export const handOverClaim = (claimId: number, qr_code: string, handover_note?: string) =>
+  send<{ handover_id: number; handover_date: string }>(`/claims/${claimId}/handover`, {
+    method: 'POST',
+    body: JSON.stringify({ qr_code, handover_note: handover_note || undefined }),
+  })
+
 // ---------- Categories with storage period ----------
 
 export type Category = {

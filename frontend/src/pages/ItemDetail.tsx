@@ -89,6 +89,16 @@ export default function ItemDetail() {
 
           <p className="mt-6">{item.description}</p>
 
+          {/* qr_code is only sent to officers and admins */}
+          {item.qr_code && (
+            <Link
+              to={`/staff/items/${item.item_id}/label`}
+              className="mt-6 inline-flex h-11 px-5 items-center rounded-lg border border-line bg-white text-primary font-semibold"
+            >
+              Print QR label
+            </Link>
+          )}
+
           {canClaim && (
             <>
               <Link
