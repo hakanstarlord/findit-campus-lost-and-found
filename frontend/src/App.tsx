@@ -7,6 +7,10 @@ import Register from './pages/Register'
 import Home from './pages/Home'
 import Browse from './pages/Browse'
 import ItemDetail from './pages/ItemDetail'
+import ClaimRequest from './pages/ClaimRequest'
+import MyClaims from './pages/MyClaims'
+import StaffClaims from './pages/StaffClaims'
+import ClaimReview from './pages/ClaimReview'
 import ReportItem from './pages/ReportItem'
 
 function ComingSoon({ title }: { title: string }) {
@@ -26,15 +30,16 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/browse" element={<Browse />} />
               <Route path="/items/:id" element={<ItemDetail />} />
-              <Route path="/items/:id/claim" element={<ComingSoon title="Claim request" />} />
+              <Route path="/items/:id/claim" element={<ClaimRequest />} />
               <Route path="/report-lost" element={<ReportItem key="lost" type="lost" />} />
               <Route path="/report-found" element={<ReportItem key="found" type="found" />} />
-              <Route path="/my-claims" element={<ComingSoon title="My claims" />} />
+              <Route path="/my-claims" element={<MyClaims />} />
               <Route path="/notifications" element={<ComingSoon title="Notifications" />} />
 
               <Route element={<RequireAuth roles={['officer', 'admin']} />}>
                 <Route path="/staff" element={<ComingSoon title="Staff dashboard" />} />
-                <Route path="/staff/claims" element={<ComingSoon title="Claims to review" />} />
+                <Route path="/staff/claims" element={<StaffClaims />} />
+                <Route path="/staff/claims/:id" element={<ClaimReview />} />
               </Route>
 
               <Route element={<RequireAuth roles={['admin']} />}>

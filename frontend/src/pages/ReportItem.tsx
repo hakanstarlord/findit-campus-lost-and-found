@@ -32,7 +32,7 @@ const TEXT = {
 
 export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
   const t = TEXT[type]
-  const today = new Date().toISOString().slice(0, 10)
+  const today = new Date().toLocaleDateString('en-CA') // local date as YYYY-MM-DD
 
   const [categories, setCategories] = useState<Option[]>([])
   const [locations, setLocations] = useState<Option[]>([])
@@ -141,7 +141,7 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
         <div>
           <label className={label}>{t.descLabel}</label>
           <textarea
-            required={type === 'found'}
+          required
             className={`${input} h-24 py-3`}
             placeholder={t.descHint}
             value={form.description}

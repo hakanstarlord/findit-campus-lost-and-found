@@ -15,7 +15,7 @@ const pill = 'text-xs font-semibold rounded-full px-2.5 py-1'
 
 export function StatusBadge({ item }: { item: Item }) {
   if (item.item_type === 'lost') return <span className={`${pill} bg-[#FEF3C7] text-[#B45309]`}>Lost</span>
-  if (item.status === 'claimed') return <span className={`${pill} bg-[#FEF3C7] text-[#B45309]`}>Claim pending</span>
+  if (item.status === 'claimed') return <span className={`${pill} bg-[#FEF3C7] text-[#B45309]`}>Claimed</span>
   if (item.status === 'returned') return <span className={`${pill} bg-sand text-muted`}>Returned</span>
   return <span className={`${pill} bg-[#DCFCE7] text-[#16A34A]`}>Found</span>
 }

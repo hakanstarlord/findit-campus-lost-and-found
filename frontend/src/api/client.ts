@@ -161,10 +161,13 @@ export async function getItems(): Promise<Item[]> {
   }
 }
 
-// Returns null when the item does not exist
+// Returns null when the item does not exist.
+// The token is sent so officers and admins get the real description of sensitive items.
 export async function getItem(id: number): Promise<Item | null> {
   try {
-    const res = await fetch(`${API_URL}/items/${id}`)
+    let res = await request(`/items/${id}`)
+    // An old or wrong token gives 401. The item page is public, so try again without the token.
+    if (res.status === 401) res = await fetch(`${API_URL}/items/${id}`)
     if (res.status === 404) return null
     if (!res.ok) throw new Error()
     return (await res.json()) as Item
@@ -217,3 +220,47 @@ export async function apiMe(): Promise<ApiUser | null> {
   if (!res.ok) throw new Error(await errorMessage(res))
   return res.json()
 }
+
+// ---------- Claims ----------
+
+export type ClaimStatus = 'pending' | 'approved' | 'rejected'
+
+// claimant_name only comes from GET /claims (officers)
+export type Claim = {
+  claim_id: number
+  item_id: number
+  claimant_id: number
+  claimant_name?: string
+  item_title: string
+  proof_description: string
+  status: ClaimStatus
+  verification_note: string | null
+  verified_at: string | null
+  created_at: string
+}
+
+const SESSION_EXPIRED = 'Your session has expired. Please log out and log in again.'
+
+// For requests that need a logged-in user
+async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await request(path, init)
+  if (res.status === 401) throw new Error(SESSION_EXPIRED)
+  if (!res.ok) throw new Error(await errorMessage(res))
+  return res.json()
+}
+
+export const createClaim = (item_id: number, proof_description: string) =>
+  send<{ claim_id: number; status: ClaimStatus }>('/claims', {
+    method: 'POST',
+    body: JSON.stringify({ item_id, proof_description }),
+  })
+
+export const getMyClaims = () => send<Claim[]>('/claims/me')
+
+export const getAllClaims = () => send<Claim[]>('/claims')
+
+export const verifyClaim = (claimId: number, status: 'approved' | 'rejected', verification_note: string) =>
+  send<{ claim_id: number; status: ClaimStatus }>(`/claims/${claimId}/verify`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, verification_note }),
+  })
