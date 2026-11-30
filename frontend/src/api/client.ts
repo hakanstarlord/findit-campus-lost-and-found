@@ -161,10 +161,13 @@ export async function getItems(): Promise<Item[]> {
   }
 }
 
-// Returns null when the item does not exist
+// Returns null when the item does not exist.
+// The token is sent so officers and admins get the real description of sensitive items.
 export async function getItem(id: number): Promise<Item | null> {
   try {
-    const res = await fetch(`${API_URL}/items/${id}`)
+    let res = await request(`/items/${id}`)
+    // An old or wrong token gives 401. The item page is public, so try again without the token.
+    if (res.status === 401) res = await fetch(`${API_URL}/items/${id}`)
     if (res.status === 404) return null
     if (!res.ok) throw new Error()
     return (await res.json()) as Item
