@@ -1004,7 +1004,7 @@ def upload_item_image(
                         detail="Only JPEG, PNG and WEBP images are allowed"
                     )
 
-                if image.width * image.height > 24000000:
+                if image.width * image.height > 50000000:
                     raise HTTPException(
                         status_code=400,
                         detail="Image dimensions are too large"
