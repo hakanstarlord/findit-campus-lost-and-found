@@ -41,7 +41,9 @@ backend/
     database.py
     security.py
     matching.py
+    notification.py
     test_matching.py
+    test_matching_notifications.py
     schema.sql
     seed.sql
     requirements.txt
