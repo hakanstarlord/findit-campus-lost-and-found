@@ -4,7 +4,7 @@ import { getItems, getMatches, type Item, type Match } from '../api/client'
 import { useAuth } from '../auth/auth'
 import { LockIcon } from '../components/ItemCard'
 import ItemImage from '../components/ItemImage'
-import { formatDate, timeAgo } from '../utils/date'
+import { formatDate } from '../utils/date'
 
 const pill = 'text-xs font-semibold rounded-full px-2.5 py-1 whitespace-nowrap'
 const green = 'bg-[#DCFCE7] text-[#15803D]'
@@ -142,7 +142,7 @@ export default function MyReports() {
           ) : (
             <>
               <h3 className="font-semibold mt-6">Possible matches{list ? ` (${list.length})` : ''}</h3>
-              <p className="text-sm text-muted">Matched by category, color, place and date.</p>
+              <p className="text-sm text-muted">Matched by category, color, brand, place, date and description.</p>
               {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
 
               {!list ? (
@@ -170,7 +170,7 @@ export default function MyReports() {
                         <div className="p-4">
                           <p className="font-semibold truncate">{m.item.title}</p>
                           <p className="text-sm text-muted truncate">
-                            {m.item.color ? `${m.item.color} · ` : ''}{m.item.location_name} · {timeAgo(m.item.event_date)}
+                            {m.item.color ? `${m.item.color} · ` : ''}{m.item.location_name} · {formatDate(m.item.event_date)}
                           </p>
                           <div className="grid grid-cols-2 gap-2 mt-4">
                             {canClaim ? (
