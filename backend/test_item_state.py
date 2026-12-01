@@ -21,6 +21,29 @@ class TestItemState(unittest.TestCase):
         item = ItemContext("claimed")
         self.assertEqual(item.handover(), "returned")
 
+    def test_open_to_closed(self):
+        item = ItemContext("open")
+        self.assertEqual(item.close(), "closed")
+
+    def test_matched_to_closed(self):
+        item = ItemContext("matched")
+        self.assertEqual(item.close(), "closed")
+
+    def test_claimed_cannot_close(self):
+        item = ItemContext("claimed")
+        with self.assertRaises(InvalidStateTransition):
+            item.close()
+
+    def test_returned_cannot_close(self):
+        item = ItemContext("returned")
+        with self.assertRaises(InvalidStateTransition):
+            item.close()
+
+    def test_closed_cannot_close(self):
+        item = ItemContext("closed")
+        with self.assertRaises(InvalidStateTransition):
+            item.close()
+
     def test_open_cannot_handover(self):
         item = ItemContext("open")
         with self.assertRaises(InvalidStateTransition):

@@ -1643,3 +1643,499 @@ def mark_notification_read(
     finally:
         cursor.close()
         connection.close()
+
+
+class ItemDispose(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    disposal_type: Literal["disposed", "donated", "handed_to_authority"]
+    disposal_note: Optional[str] = Field(default=None, max_length=2000)
+
+
+class CategoryCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    category_name: str = Field(min_length=2, max_length=100)
+    retention_days: int = Field(ge=1, le=3650)
+    is_sensitive: bool = False
+
+
+class CategoryUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    category_name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    retention_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    is_sensitive: Optional[bool] = None
+
+
+class LocationCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    location_name: str = Field(min_length=2, max_length=100)
+    building: Optional[str] = Field(default=None, max_length=100)
+
+
+class UserAdminUpdate(BaseModel):
+    role: Optional[Literal["student", "staff", "officer", "admin"]] = None
+    is_active: Optional[bool] = None
+
+
+@app.get("/retention/due")
+def get_retention_due(
+    days: int = 0,
+    current_user: dict = Depends(require_roles("officer", "admin")),
+):
+    if days < 0:
+        raise HTTPException(status_code=400, detail="days must be 0 or greater")
+
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT
+                i.item_id,
+                i.title,
+                i.status,
+                i.event_date,
+                i.retention_until,
+                c.category_name,
+                c.is_sensitive,
+                l.location_name,
+                l.building
+            FROM items i
+            JOIN categories c ON i.category_id = c.category_id
+            JOIN locations l ON i.location_id = l.location_id
+            WHERE i.item_type = 'found'
+              AND i.status IN ('open', 'matched')
+              AND i.retention_until IS NOT NULL
+              AND i.retention_until <= DATE_ADD(CURDATE(), INTERVAL %s DAY)
+            ORDER BY i.retention_until ASC
+            """,
+            (days,),
+        )
+        rows = cursor.fetchall()
+        for row in rows:
+            row["is_sensitive"] = bool(row["is_sensitive"])
+        return rows
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.patch("/items/{item_id}/dispose")
+def dispose_item(
+    item_id: int,
+    payload: ItemDispose,
+    current_user: dict = Depends(require_roles("officer", "admin")),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT
+                i.item_id,
+                i.item_type,
+                i.status,
+                i.retention_until,
+                c.is_sensitive
+            FROM items i
+            JOIN categories c ON i.category_id = c.category_id
+            WHERE i.item_id = %s
+            FOR UPDATE
+            """,
+            (item_id,),
+        )
+        item = cursor.fetchone()
+
+        if item is None:
+            raise HTTPException(status_code=404, detail="Item not found")
+
+        if item["item_type"] != "found":
+            raise HTTPException(
+                status_code=400,
+                detail="Only found items can be disposed",
+            )
+
+        if item["retention_until"] is None or item["retention_until"] > date.today():
+            raise HTTPException(
+                status_code=409,
+                detail="Retention period has not expired yet",
+            )
+
+        if bool(item["is_sensitive"]) and payload.disposal_type != "handed_to_authority":
+            raise HTTPException(
+                status_code=400,
+                detail="Sensitive items must be handed_to_authority",
+            )
+
+        cursor.execute(
+            """
+            SELECT claim_id
+            FROM claims
+            WHERE item_id = %s
+              AND status IN ('pending', 'approved')
+            """,
+            (item_id,),
+        )
+        if cursor.fetchone():
+            raise HTTPException(
+                status_code=409,
+                detail="Item has active claims and cannot be disposed",
+            )
+
+        item_context = ItemContext(item["status"])
+        try:
+            new_status = item_context.close()
+        except InvalidStateTransition as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+
+        cursor.execute(
+            "UPDATE items SET status = %s WHERE item_id = %s",
+            (new_status, item_id),
+        )
+        cursor.execute(
+            """
+            INSERT INTO disposals (item_id, officer_id, disposal_type, disposal_note)
+            VALUES (%s, %s, %s, %s)
+            """,
+            (
+                item_id,
+                current_user["user_id"],
+                payload.disposal_type,
+                payload.disposal_note,
+            ),
+        )
+        connection.commit()
+
+        return {
+            "message": "Item disposed successfully",
+            "item_id": item_id,
+            "status": new_status,
+            "disposal_type": payload.disposal_type,
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.get("/dashboard/stats")
+def get_dashboard_stats(
+    current_user: dict = Depends(require_roles("officer", "admin")),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT
+                COUNT(*) AS total_items,
+                SUM(CASE WHEN item_type = 'lost' THEN 1 ELSE 0 END) AS lost_items,
+                SUM(CASE WHEN item_type = 'found' THEN 1 ELSE 0 END) AS found_items,
+                SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_items,
+                SUM(CASE WHEN status = 'matched' THEN 1 ELSE 0 END) AS matched_items,
+                SUM(CASE WHEN status = 'claimed' THEN 1 ELSE 0 END) AS claimed_items,
+                SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) AS returned_items,
+                SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS closed_items,
+                SUM(
+                    CASE
+                        WHEN item_type = 'found'
+                         AND status IN ('open', 'matched')
+                         AND retention_until IS NOT NULL
+                         AND retention_until <= CURDATE()
+                        THEN 1 ELSE 0
+                    END
+                ) AS retention_due_count
+            FROM items
+            """
+        )
+        item_stats = cursor.fetchone() or {}
+
+        cursor.execute(
+            "SELECT COUNT(*) AS pending_claims FROM claims WHERE status = 'pending'"
+        )
+        claim_stats = cursor.fetchone() or {}
+
+        cursor.execute(
+            """
+            SELECT
+                COUNT(*) AS total_handovers,
+                SUM(
+                    CASE
+                        WHEN h.handover_date >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+                        THEN 1 ELSE 0
+                    END
+                ) AS handed_over_this_week,
+                AVG(DATEDIFF(h.handover_date, i.created_at)) AS avg_return_days
+            FROM handovers h
+            JOIN claims c ON h.claim_id = c.claim_id
+            JOIN items i ON c.item_id = i.item_id
+            """
+        )
+        handover_stats = cursor.fetchone() or {}
+
+        avg_days = handover_stats.get("avg_return_days")
+
+        return {
+            "total_items": int(item_stats.get("total_items") or 0),
+            "lost_items": int(item_stats.get("lost_items") or 0),
+            "found_items": int(item_stats.get("found_items") or 0),
+            "by_status": {
+                "open": int(item_stats.get("open_items") or 0),
+                "matched": int(item_stats.get("matched_items") or 0),
+                "claimed": int(item_stats.get("claimed_items") or 0),
+                "returned": int(item_stats.get("returned_items") or 0),
+                "closed": int(item_stats.get("closed_items") or 0),
+            },
+            "pending_claims": int(claim_stats.get("pending_claims") or 0),
+            "retention_due_count": int(item_stats.get("retention_due_count") or 0),
+            "handed_over_this_week": int(handover_stats.get("handed_over_this_week") or 0),
+            "avg_return_days": round(float(avg_days), 2) if avg_days is not None else None,
+        }
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.post("/categories", status_code=201)
+def create_category(
+    payload: CategoryCreate,
+    current_user: dict = Depends(require_roles("admin")),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            INSERT INTO categories (category_name, retention_days, is_sensitive)
+            VALUES (%s, %s, %s)
+            """,
+            (payload.category_name, payload.retention_days, payload.is_sensitive),
+        )
+        connection.commit()
+
+        return {
+            "message": "Category created successfully",
+            "category_id": cursor.lastrowid,
+            "category_name": payload.category_name,
+            "retention_days": payload.retention_days,
+            "is_sensitive": payload.is_sensitive,
+        }
+
+    except IntegrityError as exc:
+        connection.rollback()
+        if exc.errno == 1062:
+            raise HTTPException(status_code=409, detail="Category already exists")
+        raise
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.patch("/categories/{category_id}")
+def update_category(
+    category_id: int,
+    payload: CategoryUpdate,
+    current_user: dict = Depends(require_roles("admin")),
+):
+    updates = []
+    params = []
+
+    if payload.category_name is not None:
+        updates.append("category_name = %s")
+        params.append(payload.category_name)
+    if payload.retention_days is not None:
+        updates.append("retention_days = %s")
+        params.append(payload.retention_days)
+    if payload.is_sensitive is not None:
+        updates.append("is_sensitive = %s")
+        params.append(payload.is_sensitive)
+
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields provided for update")
+
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            "SELECT category_id FROM categories WHERE category_id = %s",
+            (category_id,),
+        )
+        if cursor.fetchone() is None:
+            raise HTTPException(status_code=404, detail="Category not found")
+
+        params.append(category_id)
+        cursor.execute(
+            f"UPDATE categories SET {', '.join(updates)} WHERE category_id = %s",
+            tuple(params),
+        )
+        connection.commit()
+
+        cursor.execute(
+            "SELECT * FROM categories WHERE category_id = %s",
+            (category_id,),
+        )
+        updated = cursor.fetchone()
+        if updated:
+            updated["is_sensitive"] = bool(updated["is_sensitive"])
+        return updated
+
+    except IntegrityError as exc:
+        connection.rollback()
+        if exc.errno == 1062:
+            raise HTTPException(status_code=409, detail="Category name already exists")
+        raise
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.post("/locations", status_code=201)
+def create_location(
+    payload: LocationCreate,
+    current_user: dict = Depends(require_roles("admin")),
+):
+    building = payload.building.strip() if payload.building and payload.building.strip() else "Unknown"
+
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            INSERT INTO locations (location_name, building)
+            VALUES (%s, %s)
+            """,
+            (payload.location_name, building),
+        )
+        connection.commit()
+
+        return {
+            "message": "Location created successfully",
+            "location_id": cursor.lastrowid,
+            "location_name": payload.location_name,
+            "building": building,
+        }
+
+    except IntegrityError as exc:
+        connection.rollback()
+        if exc.errno == 1062:
+            raise HTTPException(status_code=409, detail="Location already exists")
+        raise
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.get("/users")
+def get_users(
+    current_user: dict = Depends(require_roles("admin")),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT user_id, full_name, email, role, is_active, created_at
+            FROM users
+            ORDER BY user_id ASC
+            """
+        )
+        rows = cursor.fetchall()
+        for row in rows:
+            row["is_active"] = bool(row["is_active"])
+        return rows
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.patch("/users/{user_id}")
+def update_user(
+    user_id: int,
+    payload: UserAdminUpdate,
+    current_user: dict = Depends(require_roles("admin")),
+):
+    if payload.role is None and payload.is_active is None:
+        raise HTTPException(status_code=400, detail="No fields provided for update")
+
+    if user_id == current_user["user_id"]:
+        if payload.is_active is False or (payload.role is not None and payload.role != "admin"):
+            raise HTTPException(
+                status_code=400,
+                detail="Admins cannot demote or deactivate themselves",
+            )
+
+    updates = []
+    params = []
+    if payload.role is not None:
+        updates.append("role = %s")
+        params.append(payload.role)
+    if payload.is_active is not None:
+        updates.append("is_active = %s")
+        params.append(payload.is_active)
+
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            "SELECT user_id FROM users WHERE user_id = %s",
+            (user_id,),
+        )
+        if cursor.fetchone() is None:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        params.append(user_id)
+        cursor.execute(
+            f"UPDATE users SET {', '.join(updates)} WHERE user_id = %s",
+            tuple(params),
+        )
+        connection.commit()
+
+        cursor.execute(
+            "SELECT user_id, full_name, email, role, is_active FROM users WHERE user_id = %s",
+            (user_id,),
+        )
+        updated = cursor.fetchone()
+        if updated:
+            updated["is_active"] = bool(updated["is_active"])
+        return updated
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()

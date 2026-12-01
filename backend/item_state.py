@@ -32,6 +32,11 @@ class ItemState(ABC):
             "Item is not available for handover"
         )
 
+    def close(self):
+        raise InvalidStateTransition(
+            "Item cannot be closed in its current state"
+        )
+
 
 class OpenState(ItemState):
 
@@ -48,6 +53,9 @@ class OpenState(ItemState):
     def approve_claim(self):
         return ClaimedState()
 
+    def close(self):
+        return ClosedState()
+
 
 class MatchedState(ItemState):
 
@@ -60,6 +68,9 @@ class MatchedState(ItemState):
 
     def approve_claim(self):
         return ClaimedState()
+
+    def close(self):
+        return ClosedState()
 
 
 class ClaimedState(ItemState):
@@ -125,4 +136,8 @@ class ItemContext:
 
     def handover(self) -> str:
         self._state = self._state.handover()
+        return self.status
+
+    def close(self) -> str:
+        self._state = self._state.close()
         return self.status
