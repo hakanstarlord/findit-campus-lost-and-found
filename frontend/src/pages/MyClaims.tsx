@@ -84,7 +84,9 @@ function reportRow(i: Item): Row {
     title: i.title,
     imageUrl: i.image_url,
     text: `Reported on ${formatDate(i.created_at)}${extra ? ` · ${extra}` : ''}`,
-    action: <Link to={`/items/${i.item_id}`} className={button}>View report</Link>,
+    action: i.item_type === 'lost'
+      ? <Link to={`/my-reports?id=${i.item_id}`} className={button}>View matches</Link>
+      : <Link to={`/items/${i.item_id}`} className={button}>View report</Link>,
   }
 }
 

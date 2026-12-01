@@ -40,7 +40,10 @@ export default function Navbar() {
           <>
             <NavLink to="/" end className={link}>Home</NavLink>
             <NavLink to="/browse" className={link}>Browse items</NavLink>
-            <NavLink to="/my-claims" className={link}>My claims</NavLink>
+        {/* My lost reports (screen 13) belongs to My claims, as in Figma */}
+            <NavLink to="/my-claims" className={({ isActive }) => link({ isActive: isActive || pathname === '/my-reports' })}>
+              My claims
+            </NavLink>
           </>
         )}
       </nav>
