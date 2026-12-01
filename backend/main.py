@@ -14,6 +14,8 @@ from security import get_optional_current_user
 from PIL import Image, UnidentifiedImageError
 from io import BytesIO
 from item_state import ItemContext, InvalidStateTransition
+from matching import ItemRecord, MatchingEngine
+from notifications import DomainEvent, create_default_publisher
 
 from security import (
     hash_password,
@@ -36,6 +38,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"]
 )
+
+# Domain services
+matching_engine = MatchingEngine()
+notification_publisher = create_default_publisher()
+
 # Image upload settings
 UPLOAD_DIR = Path(__file__).resolve().parent / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -139,6 +146,112 @@ PUBLIC_ITEM_QUERY = """
 """
 
 
+def _run_matching_for_new_item(cursor, new_item_row: dict, category: dict) -> int:
+    """Compute matches for a newly created item, persist them, and notify lost-item owners."""
+    new_record = ItemRecord.from_dict(new_item_row)
+    opposite_type = "found" if new_record.item_type == "lost" else "lost"
+
+    cursor.execute(
+        """
+        SELECT
+            i.item_id,
+            i.user_id,
+            i.category_id,
+            i.location_id,
+            i.title,
+            i.description,
+            i.item_type,
+            i.color,
+            i.brand,
+            i.event_date,
+            i.status,
+            l.building
+        FROM items i
+        JOIN locations l ON i.location_id = l.location_id
+        WHERE i.item_type = %s
+          AND i.category_id = %s
+          AND i.status IN ('open', 'matched')
+          AND i.item_id != %s
+        """,
+        (opposite_type, new_record.category_id, new_record.item_id),
+    )
+    candidate_rows = cursor.fetchall()
+    if not candidate_rows:
+        return 0
+
+    candidates_by_id = {row["item_id"]: row for row in candidate_rows}
+    matches_to_save = []
+
+    if new_record.item_type == "lost":
+        candidate_records = [ItemRecord.from_dict(r) for r in candidate_rows]
+        matches_to_save = matching_engine.find_matches(new_record, candidate_records)
+    else:
+        for lost_row in candidate_rows:
+            lost_record = ItemRecord.from_dict(lost_row)
+            found_matches = matching_engine.find_matches(lost_record, [new_record])
+            matches_to_save.extend(found_matches)
+
+    created_count = 0
+    for match in matches_to_save:
+        cursor.execute(
+            """
+            INSERT IGNORE INTO matches (lost_item_id, found_item_id, match_score, status)
+            VALUES (%s, %s, %s, 'pending')
+            """,
+            (match.lost_item_id, match.found_item_id, match.score),
+        )
+        if cursor.rowcount == 0:
+            continue
+
+        created_count += 1
+
+        for target_id in (match.lost_item_id, match.found_item_id):
+            if target_id == new_record.item_id:
+                current_status = new_item_row["status"]
+            else:
+                current_status = candidates_by_id[target_id]["status"]
+
+            if current_status == "open":
+                next_status = ItemContext(current_status).match()
+                cursor.execute(
+                    "UPDATE items SET status = %s WHERE item_id = %s",
+                    (next_status, target_id),
+                )
+                if target_id == new_record.item_id:
+                    new_item_row["status"] = next_status
+                else:
+                    candidates_by_id[target_id]["status"] = next_status
+
+        if new_record.item_type == "lost":
+            lost_owner_id = new_item_row["user_id"]
+            lost_title = new_item_row["title"]
+            found_title = candidates_by_id[match.found_item_id]["title"]
+        else:
+            lost_row = candidates_by_id[match.lost_item_id]
+            lost_owner_id = lost_row["user_id"]
+            lost_title = lost_row["title"]
+            found_title = new_item_row["title"]
+
+        notification_publisher.notify(
+            DomainEvent(
+                event_type="MATCH_FOUND",
+                recipient_user_id=lost_owner_id,
+                payload={
+                    "lost_item_id": match.lost_item_id,
+                    "found_item_id": match.found_item_id,
+                    "lost_title": lost_title,
+                    "item_title": found_title,
+                    "category_name": category["category_name"],
+                    "is_sensitive": bool(category["is_sensitive"]),
+                    "match_score": match.score,
+                },
+            ),
+            cursor=cursor,
+        )
+
+    return created_count
+
+
 # Item endpoints
 
 
@@ -234,6 +347,94 @@ def get_item(
         connection.close()
 
 
+@app.get("/items/{item_id}/matches")
+def get_item_matches(
+    item_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            "SELECT item_id, user_id, item_type FROM items WHERE item_id = %s",
+            (item_id,),
+        )
+        item = cursor.fetchone()
+
+        if item is None:
+            raise HTTPException(status_code=404, detail="Item not found")
+
+        is_privileged = current_user["role"] in ("officer", "admin")
+        if item["user_id"] != current_user["user_id"] and not is_privileged:
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        if item["item_type"] == "lost":
+            join_condition = "m.found_item_id = i.item_id"
+            where_column = "m.lost_item_id"
+        else:
+            join_condition = "m.lost_item_id = i.item_id"
+            where_column = "m.found_item_id"
+
+        cursor.execute(
+            f"""
+            SELECT
+                m.match_id,
+                m.match_score,
+                m.status AS match_status,
+                i.item_id,
+                i.title,
+                i.event_date,
+                i.image_url,
+                i.status AS item_status,
+                c.category_name,
+                c.is_sensitive,
+                l.location_name,
+                l.building
+            FROM matches m
+            JOIN items i ON {join_condition}
+            JOIN categories c ON i.category_id = c.category_id
+            JOIN locations l ON i.location_id = l.location_id
+            WHERE {where_column} = %s
+              AND i.status IN ('open', 'matched')
+            ORDER BY m.match_score DESC, m.created_at DESC
+            """,
+            (item_id,),
+        )
+        rows = cursor.fetchall()
+
+        results = []
+        for row in rows:
+            is_sensitive = bool(row["is_sensitive"])
+            title = row["category_name"] if (is_sensitive and not is_privileged) else row["title"]
+            image_url = None if (is_sensitive and not is_privileged) else row["image_url"]
+
+            results.append(
+                {
+                    "match_id": row["match_id"],
+                    "match_score": float(row["match_score"]),
+                    "status": row["match_status"],
+                    "item": {
+                        "item_id": row["item_id"],
+                        "title": title,
+                        "category_name": row["category_name"],
+                        "location_name": row["location_name"],
+                        "building": row["building"],
+                        "event_date": row["event_date"],
+                        "image_url": image_url,
+                        "is_sensitive": is_sensitive,
+                        "status": row["item_status"],
+                    },
+                }
+            )
+
+        return results
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
 class ItemCreate(BaseModel):
     user_id: Optional[int] = None
     category_id: int
@@ -317,7 +518,7 @@ def create_item(
     try:
         cursor.execute(
             """
-            SELECT retention_days
+            SELECT category_name, retention_days, is_sensitive
             FROM categories
             WHERE category_id = %s
             """,
@@ -334,14 +535,16 @@ def create_item(
 
         cursor.execute(
             """
-            SELECT location_id
+            SELECT location_id, building
             FROM locations
             WHERE location_id = %s
             """,
             (item.location_id,)
         )
 
-        if cursor.fetchone() is None:
+        location = cursor.fetchone()
+
+        if location is None:
             raise HTTPException(
                 status_code=404,
                 detail="Location not found"
@@ -384,11 +587,29 @@ def create_item(
             retention_until
         ))
 
+        new_item_id = cursor.lastrowid
+        new_item_row = {
+            "item_id": new_item_id,
+            "user_id": user_id,
+            "category_id": item.category_id,
+            "location_id": item.location_id,
+            "title": item.title,
+            "description": item.description,
+            "item_type": item.item_type,
+            "color": item.color,
+            "brand": item.brand,
+            "building": location["building"],
+            "event_date": item.event_date,
+            "status": "open",
+        }
+        matches_found = _run_matching_for_new_item(cursor, new_item_row, category)
+
         connection.commit()
 
         return {
             "message": "Item created successfully",
-            "item_id": cursor.lastrowid
+            "item_id": new_item_id,
+            "matches_found": matches_found
         }
 
     except Exception:
@@ -444,7 +665,7 @@ def register(user: UserRegister):
             status_code=422,
             detail="Only Istinye University email addresses are allowed"
         )
-    
+
     password_hash = hash_password(user.password)
 
     connection = get_db_connection()
@@ -806,9 +1027,10 @@ def verify_claim(
         item_id = claim_reference["item_id"]
 
         cursor.execute("""
-            SELECT item_id, status
-            FROM items
-            WHERE item_id = %s
+            SELECT i.item_id, i.title, i.status, c.category_name, c.is_sensitive
+            FROM items i
+            JOIN categories c ON i.category_id = c.category_id
+            WHERE i.item_id = %s
             FOR UPDATE
         """, (item_id,))
 
@@ -885,12 +1107,25 @@ def verify_claim(
             claim_id
         ))
 
+        other_rejected_claimants = []
+
         if claim.status == "approved":
             cursor.execute("""
                 UPDATE items
                 SET status = %s
                 WHERE item_id = %s
             """, (new_status, item_id))
+
+            cursor.execute("""
+                SELECT claimant_id
+                FROM claims
+                WHERE item_id = %s
+                AND claim_id != %s
+                AND status = 'pending'
+            """, (item_id, claim_id))
+            other_rejected_claimants = [
+                row["claimant_id"] for row in cursor.fetchall()
+            ]
 
             cursor.execute("""
                 UPDATE claims
@@ -907,6 +1142,41 @@ def verify_claim(
                 item_id,
                 claim_id
             ))
+
+        event_type = (
+            "CLAIM_APPROVED" if claim.status == "approved" else "CLAIM_REJECTED"
+        )
+        notification_publisher.notify(
+            DomainEvent(
+                event_type=event_type,
+                recipient_user_id=existing_claim["claimant_id"],
+                payload={
+                    "claim_id": claim_id,
+                    "item_id": item_id,
+                    "item_title": item["title"],
+                    "category_name": item["category_name"],
+                    "is_sensitive": bool(item["is_sensitive"]),
+                    "verification_note": claim.verification_note,
+                },
+            ),
+            cursor=cursor,
+        )
+
+        for rejected_user_id in other_rejected_claimants:
+            notification_publisher.notify(
+                DomainEvent(
+                    event_type="CLAIM_REJECTED",
+                    recipient_user_id=rejected_user_id,
+                    payload={
+                        "item_id": item_id,
+                        "item_title": item["title"],
+                        "category_name": item["category_name"],
+                        "is_sensitive": bool(item["is_sensitive"]),
+                        "verification_note": "Another claim was approved",
+                    },
+                ),
+                cursor=cursor,
+            )
 
         connection.commit()
 
@@ -1261,6 +1531,110 @@ def create_handover(
             )
 
         raise
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+# Notification endpoints (Issue #17)
+
+@app.get("/notifications/me")
+def get_my_notifications(
+    current_user: dict = Depends(get_current_user),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT notification_id, title, message, is_read, created_at
+            FROM notifications
+            WHERE user_id = %s
+            ORDER BY created_at DESC, notification_id DESC
+            """,
+            (current_user["user_id"],),
+        )
+        rows = cursor.fetchall()
+        for row in rows:
+            row["is_read"] = bool(row["is_read"])
+        return rows
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.patch("/notifications/read-all")
+def mark_all_notifications_read(
+    current_user: dict = Depends(get_current_user),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            UPDATE notifications
+            SET is_read = TRUE
+            WHERE user_id = %s AND is_read = FALSE
+            """,
+            (current_user["user_id"],),
+        )
+        updated_count = cursor.rowcount
+        connection.commit()
+
+        return {
+            "message": "All notifications marked as read",
+            "updated_count": updated_count,
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.patch("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            "SELECT notification_id, user_id FROM notifications WHERE notification_id = %s",
+            (notification_id,),
+        )
+        notification = cursor.fetchone()
+
+        if notification is None:
+            raise HTTPException(status_code=404, detail="Notification not found")
+
+        if notification["user_id"] != current_user["user_id"]:
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        cursor.execute(
+            "UPDATE notifications SET is_read = TRUE WHERE notification_id = %s",
+            (notification_id,),
+        )
+        connection.commit()
+
+        return {
+            "message": "Notification marked as read",
+            "notification_id": notification_id,
+            "is_read": True,
+        }
 
     except Exception:
         connection.rollback()

@@ -273,7 +273,7 @@ class MatchingEngine:
         results: List[MatchCandidate] = []
 
         for candidate in candidate_items:
-            if candidate.item_type != "found" or candidate.status != "open":
+            if candidate.item_type != "found" or candidate.status not in("open","matched"):
                 continue
             if candidate.item_id == lost_item.item_id:
                 continue

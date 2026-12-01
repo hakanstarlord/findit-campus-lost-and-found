@@ -230,3 +230,31 @@ def test_from_dict_parses_db_row():
 def test_invalid_weights_raise_value_error():
     with pytest.raises(ValueError):
         GaussianRuleStrategy(weight_location=50.0, weight_text=60.0)
+
+def test_matched_found_items_remain_eligible_candidates():
+    lost = ItemRecord(
+        item_id=10,
+        category_id=7,
+        location_id=1,
+        title="Black Wallet",
+        description="Black leather wallet",
+        item_type="lost",
+        color="Black",
+        event_date=date(2026, 11, 27),
+    )
+    already_matched_found = ItemRecord(
+        item_id=11,
+        category_id=7,
+        location_id=1,
+        title="Black Wallet",
+        description="Black leather wallet",
+        item_type="found",
+        color="Black",
+        event_date=date(2026, 11, 27),
+        status="matched",
+    )
+
+    engine = MatchingEngine()
+    matches = engine.find_matches(lost, [already_matched_found])
+    assert len(matches) == 1
+    assert matches[0].found_item_id == 11
