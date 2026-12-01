@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getItem, type Item } from '../api/client'
+import { getItem, updateStorage, type Item } from '../api/client'
 import { useAuth } from '../auth/auth'
 import { LockIcon, SensitiveBadge, StatusBadge } from '../components/ItemCard'
 import ItemImage from '../components/ItemImage'
@@ -24,9 +24,17 @@ export default function ItemDetail() {
   const { user } = useAuth()
   // undefined = loading, null = not found
   const [item, setItem] = useState<Item | null | undefined>(undefined)
+  // Storage shelf (officers and admins)
+  const [shelf, setShelf] = useState('')
+  const [savingShelf, setSavingShelf] = useState(false)
+  const [shelfSaved, setShelfSaved] = useState(false)
+  const [shelfError, setShelfError] = useState('')
 
   useEffect(() => {
-    getItem(Number(id)).then(setItem)
+    getItem(Number(id)).then((found) => {
+      setItem(found)
+      setShelf(found?.storage_location ?? '')
+    })
   }, [id])
 
   if (item === undefined) {
@@ -53,6 +61,23 @@ export default function ItemDetail() {
   const canClaim =
     found && !ownPost && (item.status === 'open' || item.status === 'matched') &&
     (user?.role === 'student' || user?.role === 'staff')
+  const staff = user?.role === 'officer' || user?.role === 'admin'
+  const current = item
+
+  async function saveShelf(e: React.FormEvent) {
+    e.preventDefault()
+    setSavingShelf(true)
+    setShelfError('')
+    try {
+      const result = await updateStorage(current.item_id, shelf.trim())
+      setItem({ ...current, storage_location: result.storage_location })
+      setShelfSaved(true)
+    } catch (err) {
+      setShelfError((err as Error).message)
+    } finally {
+      setSavingShelf(false)
+    }
+  }
 
   return (
     <main className="max-w-[1280px] mx-auto px-20 py-8">
@@ -88,6 +113,33 @@ export default function ItemDetail() {
           </div>
 
           <p className="mt-6">{item.description}</p>
+
+          {found && staff && (
+            <form onSubmit={saveShelf} className="bg-card border border-line rounded-2xl px-6 py-4 mt-6">
+              <label htmlFor="shelf" className="block text-sm font-medium mb-2">Storage shelf</label>
+              <div className="flex gap-3">
+                <input
+                  id="shelf"
+                  className="flex-1 h-11 bg-white border border-line rounded-lg px-3 text-sm outline-none focus:border-primary"
+                  placeholder="e.g. A-03"
+                  maxLength={150}
+                  value={shelf}
+                  onChange={(e) => {
+                    setShelf(e.target.value)
+                    setShelfSaved(false)
+                  }}
+                />
+                <button
+                  disabled={savingShelf || !shelf.trim() || shelf.trim() === (item.storage_location ?? '')}
+                  className="h-11 px-5 rounded-lg bg-primary text-white font-semibold disabled:opacity-50"
+                >
+                  {savingShelf ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+              {shelfSaved && <p className="text-sm text-[#15803D] mt-2">Shelf saved.</p>}
+              {shelfError && <p className="text-sm text-red-600 mt-2">{shelfError}</p>}
+            </form>
+          )}
 
           {/* qr_code is only sent to officers and admins */}
           {item.qr_code && (

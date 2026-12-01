@@ -360,12 +360,11 @@ export const getCategoryList = () => send<Category[]>('/categories')
 
 // ---------- Storage limit ----------
 
-export type DisposalOutcome = 'donated' | 'destroyed' | 'handed_to_authority'
-
-export const disposeItem = (itemId: number, disposal_outcome: DisposalOutcome) =>
-  send<unknown>(`/items/${itemId}/dispose`, {
+// PATCH /items/{id}/storage (officer/admin, found items only)
+export const updateStorage = (itemId: number, storage_location: string) =>
+  send<{ storage_location: string }>(`/items/${itemId}/storage`, {
     method: 'PATCH',
-    body: JSON.stringify({ disposal_outcome }),
+    body: JSON.stringify({ storage_location }),
   })
 
 // ---------- Admin settings ----------
