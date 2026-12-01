@@ -74,8 +74,10 @@ export default function Dashboard() {
   // Claims
   const pending = claims.filter((c) => c.status === 'pending')
   const waitingLong = pending.filter((c) => now - new Date(c.created_at).getTime() > DAY).length
+    // An approved claim whose item is already returned needs no handover
+  const isReturned = (itemId: number) => items.some((i) => i.item_id === itemId && i.status === 'returned')
   const tableRows = claims
-    .filter((c) => c.status === 'pending' || c.status === 'approved')
+    .filter((c) => c.status === 'pending' || (c.status === 'approved' && !isReturned(c.item_id)))
     .slice(0, 5)
 
   // Recent activity: reviewed claims and newly added found items

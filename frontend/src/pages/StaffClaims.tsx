@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getAllClaims, type Claim, type ClaimStatus } from '../api/client'
+import { getAllClaims, getItems, type Claim, type ClaimStatus, type Item } from '../api/client'
 import ClaimBadge from '../components/ClaimBadge'
 import { formatDate } from '../utils/date'
 
@@ -19,6 +19,7 @@ export default function StaffClaims() {
   const [claims, setClaims] = useState<Claim[] | null>(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState<Tab>('pending')
+  const [items, setItems] = useState<Item[]>([])
 
   useEffect(() => {
     getAllClaims()
@@ -27,7 +28,10 @@ export default function StaffClaims() {
         setClaims([])
         setError((err as Error).message)
       })
+    getItems().then(setItems)
   }, [])
+
+  const isReturned = (itemId: number) => items.some((i) => i.item_id === itemId && i.status === 'returned')
 
   const count = (t: Tab) => (claims ?? []).filter((c) => t === 'all' || c.status === t).length
   const shown = (claims ?? []).filter((c) => tab === 'all' || c.status === tab)
@@ -70,7 +74,7 @@ export default function StaffClaims() {
               <span className="truncate">{c.item_title}</span>
               <span className="truncate">{c.claimant_name}</span>
               <span className="text-sm text-muted">{formatDate(c.created_at)}</span>
-              <span><ClaimBadge status={c.status} /></span>
+              <span><ClaimBadge status={c.status} returned={isReturned(c.item_id)} /></span>
               <Link to={`/staff/claims/${c.claim_id}`} className="text-sm font-medium text-primary">Review</Link>
             </div>
           ))}
