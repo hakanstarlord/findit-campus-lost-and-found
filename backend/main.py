@@ -457,6 +457,13 @@ class ItemCreate(BaseModel):
     image_url: Optional[str] = Field(
         default=None, max_length=500
     )
+class ItemStorageUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    storage_location: str = Field(
+        min_length=1,
+        max_length=150
+    )
 
 
 @app.post("/items", status_code=201)
@@ -1634,6 +1641,59 @@ def mark_notification_read(
             "message": "Notification marked as read",
             "notification_id": notification_id,
             "is_read": True,
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+@app.patch("/items/{item_id}/storage")
+def update_item_storage(
+    item_id: int,
+    storage: ItemStorageUpdate,
+    current_user: dict = Depends(
+        require_roles("officer", "admin")
+    )
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT item_id, item_type
+            FROM items
+            WHERE item_id = %s
+            FOR UPDATE
+        """, (item_id,))
+
+        item = cursor.fetchone()
+
+        if not item:
+            raise HTTPException(
+                status_code=404,
+                detail="Item not found"
+            )
+
+        if item["item_type"] != "found":
+            raise HTTPException(
+                status_code=400,
+                detail="Storage location can only be assigned to found items"
+            )
+
+        cursor.execute("""
+            UPDATE items
+            SET storage_location = %s
+            WHERE item_id = %s
+        """, (storage.storage_location, item_id))
+
+        connection.commit()
+
+        return {
+            "storage_location": storage.storage_location
         }
 
     except Exception:
