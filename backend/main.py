@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi.responses import FileResponse
 from mysql.connector import IntegrityError
 from security import get_optional_current_user
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from io import BytesIO
 from item_state import ItemContext, InvalidStateTransition
 
@@ -995,6 +995,8 @@ def upload_item_image(
         try:
             with Image.open(BytesIO(content)) as image:
                 image_format = image.format
+                if image_format == "MPO":
+                        image_format = "JPEG"
 
                 if image_format not in ALLOWED_IMAGE_FORMATS:
                     raise HTTPException(
@@ -1002,13 +1004,32 @@ def upload_item_image(
                         detail="Only JPEG, PNG and WEBP images are allowed"
                     )
 
-                if image.width * image.height > 20000000:
+                if image.width * image.height > 24000000:
                     raise HTTPException(
                         status_code=400,
                         detail="Image dimensions are too large"
                     )
 
                 image.verify()
+
+            with Image.open(BytesIO(content)) as image:
+                image = ImageOps.exif_transpose(image)
+
+                if image_format == "JPEG":
+                    image = image.convert("RGB")
+                else:
+                    image = image.convert("RGBA")
+
+                image.info.clear()
+
+                clean_buffer = BytesIO()
+                image.save(clean_buffer, format=image_format)
+                content = clean_buffer.getvalue()
+                if len(content) > MAX_IMAGE_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Processed image size must not exceed 5 MB"
+                    )
 
         except (
             UnidentifiedImageError,
