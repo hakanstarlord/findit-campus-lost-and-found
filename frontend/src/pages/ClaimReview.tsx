@@ -120,7 +120,7 @@ export default function ClaimReview() {
             Submitted by {current.claimant_name} · {dateTime(current.created_at)}
           </p>
         </div>
-        <ClaimBadge status={current.status} />
+        <ClaimBadge status={current.status} returned={returned} />
       </div>
 
       <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-6 mt-6">
