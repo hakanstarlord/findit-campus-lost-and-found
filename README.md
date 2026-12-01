@@ -41,9 +41,10 @@ backend/
     database.py
     security.py
     matching.py
-    notification.py
+    notifications.py
     item_state.py
     test_item_state.py
+    test_items_api.py
     test_matching.py
     test_matching_notifications.py
     schema.sql
@@ -782,6 +783,7 @@ Run all automated tests from the backend directory:
 
 ```bash
 python -m pytest -v
+```
 
 ## Frontend integration
 
@@ -820,14 +822,14 @@ The authenticated user's ID and role can be retrieved using `GET /auth/me`.
 - Disposal outcomes are supported by the database.
 - Sample users are for development and testing only.
 - The seeded retention period is 365 days for all categories except ID Cards, which have a 30-day retention period.
-- Retention periods and campus building names remain subject to stakeholder and guideline review.
+- Retention periods are set to 365 days for all categories except ID Cards, which have a 30-day retention period.
 
 ### Known limitations and remaining work
 
 - Disposal workflows remain planned.
 - Email domain validation does not verify ownership of university email accounts.
-- Matching module integration with the State Pattern remains pending.
-- Automated item reporting and search tests are being prepared.
+- The matching module is integrated with the State Pattern to transition open items to matched.
+- Automated item reporting and search tests have been implemented and successfully passed.
 
 The current API is intended for local development and testing, not production use.
 
