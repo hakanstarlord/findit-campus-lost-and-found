@@ -3,15 +3,15 @@ USE findit_db;
 INSERT IGNORE INTO categories
     (category_name, retention_days, is_sensitive)
 VALUES
-    ('Electronics', 30, FALSE),
-    ('Books', 30, FALSE),
-    ('Clothing', 30, FALSE),
-    ('Bags', 30, FALSE),
-    ('Keys', 30, FALSE),
+    ('Electronics', 365, FALSE),
+    ('Books', 365, FALSE),
+    ('Clothing', 365, FALSE),
+    ('Bags', 365, FALSE),
+    ('Keys', 365, FALSE),
     ('ID Cards', 30, TRUE),
-    ('Accessories', 30, FALSE),
-    ('Other', 30, FALSE),
-    ('Wallets', 30, TRUE);
+    ('Accessories', 365, FALSE),
+    ('Other', 365, FALSE),
+    ('Wallets', 365, TRUE);
 
 INSERT IGNORE INTO locations
     (location_name, building)

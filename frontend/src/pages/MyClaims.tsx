@@ -26,6 +26,7 @@ const BADGES = {
   pending: <span className={`${pill} bg-[#FEF3C7] text-[#B45309]`}>Pending review</span>,
   approved: <span className={`${pill} bg-[#DCFCE7] text-[#16A34A]`}>Approved</span>,
   rejected: <span className={`${pill} bg-[#FEE2E2] text-[#DC2626]`}>Rejected</span>,
+  returned: <span className={`${pill} bg-[#DCFCE7] text-[#15803D]`}>Returned</span>,
 }
 
 const STATUS_LABEL: Record<Item['status'], string> = {
@@ -49,10 +50,18 @@ function reportText(i: Item) {
   return ''
 }
 
-function claimRow(c: Claim): Row {
+function claimRow(c: Claim, item?: Item): Row {
   const claimed = `Claimed on ${formatDate(c.created_at)}`
   const view = <Link to={`/items/${c.item_id}`} className={button}>View item</Link>
 
+    // The claim stays approved after the handover, only the item becomes returned
+  if (c.status === 'approved' && item?.status === 'returned') {
+    return {
+      key: `c${c.claim_id}`, tab: 'approved', date: c.created_at, badge: BADGES.returned, title: c.item_title,
+      text: `${claimed} · Returned to you.`,
+      action: view,
+    }
+  }
   if (c.status === 'approved') {
     return {
       key: `c${c.claim_id}`, tab: 'approved', date: c.created_at, badge: BADGES.approved, title: c.item_title,
@@ -84,7 +93,9 @@ function reportRow(i: Item): Row {
     title: i.title,
     imageUrl: i.image_url,
     text: `Reported on ${formatDate(i.created_at)}${extra ? ` · ${extra}` : ''}`,
-    action: <Link to={`/items/${i.item_id}`} className={button}>View report</Link>,
+    action: i.item_type === 'lost'
+      ? <Link to={`/my-reports?id=${i.item_id}`} className={button}>View matches</Link>
+      : <Link to={`/items/${i.item_id}`} className={button}>View report</Link>,
   }
 }
 
@@ -107,10 +118,10 @@ export default function MyClaims() {
 
   const rows = [
       // Claims have no photo address, so take it from the item list
-    ...(claims ?? []).map((c) => ({
-      ...claimRow(c),
-      imageUrl: (items ?? []).find((i) => i.item_id === c.item_id)?.image_url ?? null,
-    })),
+    ...(claims ?? []).map((c) => {
+      const item = (items ?? []).find((i) => i.item_id === c.item_id)
+      return { ...claimRow(c, item), imageUrl: item?.image_url ?? null }
+    }),
     ...(items ?? []).filter((i) => i.user_id === user?.id).map(reportRow),
   ].sort((a, b) => b.date.localeCompare(a.date))
 

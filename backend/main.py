@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi.responses import FileResponse
 from mysql.connector import IntegrityError
 from security import get_optional_current_user
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from io import BytesIO
 from item_state import ItemContext, InvalidStateTransition
 from matching import ItemRecord, MatchingEngine
@@ -458,6 +458,13 @@ class ItemCreate(BaseModel):
 
     image_url: Optional[str] = Field(
         default=None, max_length=500
+    )
+class ItemStorageUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    storage_location: str = Field(
+        min_length=1,
+        max_length=150
     )
 
 
@@ -1243,7 +1250,58 @@ def get_claim(
     finally:
         cursor.close()
         connection.close()
+@app.patch("/items/{item_id}/storage")
+def update_item_storage(
+    item_id: int,
+    storage: ItemStorageUpdate,
+    current_user: dict = Depends(
+        require_roles("officer", "admin")
+    )
+):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
 
+    try:
+        cursor.execute("""
+            SELECT item_id, item_type
+            FROM items
+            WHERE item_id = %s
+            FOR UPDATE
+        """, (item_id,))
+
+        item = cursor.fetchone()
+
+        if not item:
+            raise HTTPException(
+                status_code=404,
+                detail="Item not found"
+            )
+
+        if item["item_type"] != "found":
+            raise HTTPException(
+                status_code=400,
+                detail="Storage location can only be assigned to found items"
+            )
+
+        cursor.execute("""
+            UPDATE items
+            SET storage_location = %s
+            WHERE item_id = %s
+        """, (storage.storage_location, item_id))
+
+        connection.commit()
+
+        return {
+            "storage_location": storage.storage_location
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
 @app.post("/items/upload-image", status_code=201)
 def upload_item_image(
     file: UploadFile = File(...),
@@ -1267,6 +1325,8 @@ def upload_item_image(
         try:
             with Image.open(BytesIO(content)) as image:
                 image_format = image.format
+                if image_format == "MPO":
+                        image_format = "JPEG"
 
                 if image_format not in ALLOWED_IMAGE_FORMATS:
                     raise HTTPException(
@@ -1274,13 +1334,32 @@ def upload_item_image(
                         detail="Only JPEG, PNG and WEBP images are allowed"
                     )
 
-                if image.width * image.height > 20000000:
+                if image.width * image.height > 50000000:
                     raise HTTPException(
                         status_code=400,
                         detail="Image dimensions are too large"
                     )
 
                 image.verify()
+
+            with Image.open(BytesIO(content)) as image:
+                image = ImageOps.exif_transpose(image)
+
+                if image_format == "JPEG":
+                    image = image.convert("RGB")
+                else:
+                    image = image.convert("RGBA")
+
+                image.info.clear()
+
+                clean_buffer = BytesIO()
+                image.save(clean_buffer, format=image_format)
+                content = clean_buffer.getvalue()
+                if len(content) > MAX_IMAGE_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Processed image size must not exceed 5 MB"
+                    )
 
         except (
             UnidentifiedImageError,

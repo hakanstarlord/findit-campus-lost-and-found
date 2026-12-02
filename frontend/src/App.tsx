@@ -17,6 +17,7 @@ import AdminSettings from './pages/AdminSettings'
 import Notifications from './pages/Notifications'
 import ReportItem from './pages/ReportItem'
 import QrLabel from './pages/QrLabel'
+import MyReports from './pages/MyReports'
 
 export default function App() {
   return (
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/report-lost" element={<ReportItem key="lost" type="lost" />} />
               <Route path="/report-found" element={<ReportItem key="found" type="found" />} />
               <Route path="/my-claims" element={<MyClaims />} />
+              <Route path="/my-reports" element={<MyReports />} />
               <Route path="/notifications" element={<Notifications />} />
 
               <Route element={<RequireAuth roles={['officer', 'admin']} />}>

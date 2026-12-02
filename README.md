@@ -4,7 +4,7 @@ FindIt is a web application for reporting and recovering lost items on campus. S
 
 Term project for SWE307 Software Systems Analysis and Design (fall 2026), team **Service Seven**.
 
-> **Status:** In development. The initial database schema, sample data, ER diagram and backend API have been implemented. Authentication and ownership claim endpoints have been implemented. Matching, notifications and other planned features remain under development.
+> **Status:** In development. The initial database schema, sample data, ER diagram and backend API have been implemented. Authentication, item reporting, search, storage updates, ownership claims and QR-based handover are supported. Other planned features remain under development.
 
 ## Planned scope
 
@@ -41,7 +41,10 @@ backend/
     database.py
     security.py
     matching.py
-    notification.py
+    notifications.py
+    item_state.py
+    test_item_state.py
+    test_items_api.py
     test_matching.py
     test_matching_notifications.py
     test_retention_dashboard_admin.py
@@ -49,6 +52,8 @@ backend/
     seed.sql
     requirements.txt
     .env.example
+
+frontend/
 
 docs/
     architecture.md
@@ -144,7 +149,9 @@ Run the following command from the backend folder:
 python -m pip install -r requirements.txt
 ```
 
-The required Python packages are:
+The required Python packages are defined in `backend/requirements.txt`.
+
+The main packages include:
 
 - fastapi
 - uvicorn
@@ -153,6 +160,8 @@ The required Python packages are:
 - pwdlib[argon2]
 - PyJWT
 - email-validator
+- python-multipart
+- Pillow
 - pytest
 
 ### 4. Create the database
@@ -167,6 +176,36 @@ Open and execute the following SQL files in order:
 The schema file creates the `findit_db` database and its eight tables.
 
 The seed file inserts sample categories, locations, users and lost and found items.
+
+#### Updating retention periods in an existing database
+
+The default retention period is 365 days for all seeded categories except ID Cards, which have a retention period of 30 days.
+
+For an existing database, `INSERT IGNORE` in `seed.sql` does not update existing categories.
+
+Run the following SQL commands in MySQL Workbench using an authorized database account:
+
+```sql
+USE findit_db;
+
+UPDATE categories
+SET retention_days = CASE
+    WHEN category_name = 'ID Cards' THEN 30
+    ELSE 365
+END
+WHERE category_id > 0;
+```
+
+Verify the updated retention periods:
+
+```sql
+SELECT category_name, retention_days
+FROM categories;
+```
+
+This updates the category retention periods used for newly created found item reports.
+
+Existing `items.retention_until` values are not automatically recalculated. Any retroactive update requires a separate decision.
 
 #### Resetting an older development database
 
@@ -286,9 +325,12 @@ http://127.0.0.1:8000/docs
 | GET | `/` | Public | Check backend status |
 | GET | `/categories` | Public | List categories |
 | GET | `/locations` | Public | List locations |
-| GET | `/items` | Public | List item reports |
+| GET | `/items` | Public | List and filter item reports |
 | GET | `/items/{item_id}` | Public | Get an item by ID |
 | POST | `/items` | Authenticated | Create an item report |
+| PATCH | `/items/{item_id}/storage` | Officer, Admin | Update a found item's storage location |
+| POST | `/items/upload-image` | Authenticated | Upload an item image |
+| GET | `/items/images/{filename}` | Public for non-sensitive linked images; Officer, Admin for sensitive images | Retrieve an item image |
 | POST | `/auth/register` | Public | Register a student or staff user |
 | POST | `/auth/login` | Public | Receive a JWT access token |
 | GET | `/auth/me` | Authenticated | Retrieve current user information |
@@ -299,6 +341,7 @@ http://127.0.0.1:8000/docs
 | GET | `/claims` | Officer, Admin | List all claims |
 | GET | `/claims/{claim_id}` | Claim owner, Officer, Admin | Retrieve claim details |
 | PATCH | `/claims/{claim_id}/verify` | Officer, Admin | Approve or reject a claim |
+| POST | `/claims/{claim_id}/handover` | Officer, Admin | Record QR-based handover |
 
 ## Authentication and Authorization
 
@@ -315,13 +358,20 @@ Example request:
 ```json
 {
   "full_name": "Example Student",
-  "email": "student.test@example.com",
+  "email": "student.test@stu.istinye.edu.tr",
   "password": "YourStrongPassword123",
   "role": "student"
 }
 ```
 
 Public registration is restricted to student and staff roles.
+
+Only the following university email domains are accepted:
+
+- `@istinye.edu.tr`
+- `@stu.istinye.edu.tr`
+
+Email domain validation does not verify ownership of the email account.
 
 Passwords are hashed before being stored in the database.
 
@@ -331,7 +381,7 @@ Use the `POST /auth/login` endpoint with the registered email address and passwo
 
 ```json
 {
-  "email": "student.test@example.com",
+  "email": "student.test@stu.istinye.edu.tr",
   "password": "YourStrongPassword123"
 }
 ```
@@ -364,7 +414,7 @@ Officer and administrator accounts cannot be created directly through public reg
 
 For local development:
 
-1. Register an account using `POST /auth/register` with the student or staff role.
+1. Register an account using `POST /auth/register` with the student or staff role and an accepted university email domain.
 2. Open MySQL Workbench and connect using an authorized database administrator account.
 3. Execute the appropriate SQL statement.
 
@@ -375,7 +425,7 @@ USE findit_db;
 
 UPDATE users
 SET role = 'officer'
-WHERE email = 'officer@example.com';
+WHERE email = 'officer.test@istinye.edu.tr';
 ```
 
 To create a separate administrator account:
@@ -385,7 +435,7 @@ USE findit_db;
 
 UPDATE users
 SET role = 'admin'
-WHERE email = 'admin@example.com';
+WHERE email = 'admin.test@istinye.edu.tr';
 ```
 
 Replace the example email addresses with the actual registered account emails.
@@ -440,6 +490,55 @@ The backend derives the user ID from the authenticated user's token. A hardcoded
 Make sure the category and location IDs exist in your local database.
 
 A successful request returns HTTP status code `201 Created`.
+
+### Update a found item's storage location
+
+Officers and administrators can update the storage location of a found item using:
+
+`PATCH /items/{item_id}/storage`
+
+Example request:
+
+```json
+{
+  "storage_location": "Shelf A-03"
+}
+```
+
+Example successful response:
+
+```json
+{
+  "storage_location": "Shelf A-03"
+}
+```
+
+Business rules:
+
+- Authentication is required.
+- Only officers and administrators can update storage locations.
+- Storage locations can only be assigned to found items.
+- The storage location must contain between 1 and 150 characters after trimming whitespace.
+- Empty and whitespace-only storage locations are rejected.
+- The update is saved in the database using a transaction.
+
+### Storage Endpoint Testing
+
+The following manual tests were successfully completed using Swagger UI:
+
+| Test | Expected HTTP status | Result |
+|---|---|---|
+| Officer updates storage location | 200 | Passed |
+| Updated storage location retrieved using GET | 200 | Passed |
+| Administrator updates storage location | 200 | Passed |
+| Student attempts to update storage location | 403 | Passed |
+| Staff attempts to update storage location | 403 | Passed |
+| Unauthenticated storage update | 401 | Passed |
+| Non-existent item | 404 | Passed |
+| Empty storage location | 422 | Passed |
+| Storage update for a lost item | 400 | Passed |
+
+All nine manual storage endpoint checks passed.
 
 ## Ownership Claim Management
 
@@ -547,6 +646,146 @@ Additional review and regression checks:
 - The item status was successfully updated to claimed.
 - Database consistency was maintained in both tested scenarios.
 
+## Image Upload
+
+- `POST /items/upload-image`: Upload an item image.
+- Authentication is required.
+- Supported formats: JPEG, PNG, WEBP.
+- Maximum file size: 5 MB.
+- The endpoint returns an `image_url` to use when creating an item.
+- `GET /items/images/{filename}`: Retrieve an uploaded item image.
+- Sensitive item images are accessible only to officers and administrators.
+- Images are stored locally in `backend/uploads/` and excluded from Git.
+- Officer and administrator item details include `qr_code`, `storage_location`, `retention_until` and `image_url`.
+
+## Item Search and Input Validation
+
+### Search and filtering
+
+`GET /items` supports the following optional query parameters:
+
+- `category`: Filter by category ID.
+- `location`: Filter by location ID.
+- `date_from`: Filter by minimum event date.
+- `date_to`: Filter by maximum event date.
+
+Filters can be used individually or together.
+
+Example requests:
+
+```text
+GET /items?category=1
+GET /items?location=1
+GET /items?date_from=2026-11-01
+GET /items?date_to=2026-11-30
+GET /items?category=1&location=1
+GET /items?date_from=2026-11-01&date_to=2026-11-30
+```
+
+Dates must use `YYYY-MM-DD` format.
+
+Invalid date ranges return HTTP 400.
+
+Invalid date formats return HTTP 422.
+
+### Registration and item validation
+
+- Registration accepts only `@istinye.edu.tr` and `@stu.istinye.edu.tr` email domains.
+- Empty or whitespace-only item descriptions are rejected.
+- Future event dates are rejected.
+- Invalid input returns HTTP 422.
+
+### Sensitive categories
+
+- ID Cards and Wallets are sensitive categories.
+- Sensitive item information remains hidden in public listings.
+- Public item responses hide the original title, description, brand and image URL for sensitive items.
+- Officers and administrators can access authorized item details through `GET /items/{item_id}`.
+
+### Retention periods
+
+The seeded retention periods are:
+
+| Category | Retention period |
+|---|---|
+| Electronics | 365 days |
+| Books | 365 days |
+| Clothing | 365 days |
+| Bags | 365 days |
+| Keys | 365 days |
+| ID Cards | 30 days |
+| Accessories | 365 days |
+| Other | 365 days |
+| Wallets | 365 days |
+
+Found items receive a retention date calculated from the reported found date and the category retention period.
+
+Existing retention dates are not automatically recalculated when category retention periods change.
+
+## QR-Based Handover
+
+`POST /claims/{claim_id}/handover`
+
+- Accessible only to officers and administrators.
+- Requires an approved claim and a valid QR code.
+- Accepts `qr_code` (required) and `handover_note` (optional).
+- Returns HTTP 201 with `handover_id` and `handover_date`.
+- Returns HTTP 400 for an incorrect QR code.
+- Returns HTTP 409 for invalid claim status or repeated handover.
+- Records the handover and updates the item status to `returned` within a database transaction.
+- Prevents duplicate and concurrent handovers.
+
+Example request:
+
+```json
+{
+  "qr_code": "YOUR_ITEM_QR_CODE",
+  "handover_note": "Item returned to its verified owner."
+}
+```
+
+Replace `YOUR_ITEM_QR_CODE` with the actual QR code of the found item.
+
+## State Design Pattern
+
+The item lifecycle is managed through `ItemContext` and concrete state classes in `backend/item_state.py`.
+
+Supported states:
+
+- `open`
+- `matched`
+- `claimed`
+- `returned`
+- `closed`
+
+The State Pattern is integrated into claim creation, claim approval, and handover operations. Invalid state transitions are rejected.
+
+Matching module integration with the State Pattern remains pending.
+
+## Testing
+
+Run the State Pattern unit tests from the backend directory:
+
+```bash
+python -m unittest test_item_state -v
+```
+
+Test results:
+
+- All 10 State Pattern unit tests passed.
+- Claim creation, approval, and handover regression tests passed.
+- Concurrent handover testing passed before State Pattern integration.
+- Successful handover records and returned item status were verified in MySQL.
+- All nine manual storage endpoint checks passed.
+
+### Automated API Testing
+
+Run all automated tests from the backend directory:
+
+```bash
+python -m pytest -v
+```
+
 ## Frontend integration
 
 CORS is configured to allow requests from the following React development server origins:
@@ -577,21 +816,21 @@ The authenticated user's ID and role can be retrieved using `GET /auth/me`.
 - Brand information can be used by the matching module.
 - Found items receive a unique QR identifier.
 - The retention date is calculated using the category retention period and the reported found date.
-- For sensitive categories, public item responses hide the original title, description, brand and image URL. Authenticated officers and admins can view the original description through GET /items/{item_id}. Other sensitive fields remain hidden, and GET /items continues to hide sensitive information for all users.
-- Storage locations and disposal outcomes are supported by the database.
+- For sensitive categories, public item responses hide the original title, description, brand and image URL.
+- Authenticated officers and administrators can access authorized item details through `GET /items/{item_id}`.
+- `GET /items` continues to hide sensitive information for all users.
+- Storage locations can be updated by officers and administrators through the storage endpoint.
+- Disposal outcomes are supported by the database.
 - Sample users are for development and testing only.
-- The default retention period is currently 30 days as a temporary development value.
-- Final retention periods and campus building names will be determined based on the relevant guidelines and the stakeholder interview.
-
-QR image generation, QR scanning, storage management and disposal workflows are not implemented yet.
+- The seeded retention period is 365 days for all categories except ID Cards, which have a 30-day retention period.
+- Retention periods are set to 365 days for all categories except ID Cards, which have a 30-day retention period.
 
 ### Known limitations and remaining work
 
-- Empty item description validation is scheduled for issue #9.
-- Future item event date validation is scheduled for issue #9.
-- Photo upload endpoint is scheduled for issue #9.
-- Item search and filtering parameters are scheduled for issue #9.
-- Handover functionality and the State design pattern are scheduled for issue #13.
+- Disposal workflows remain planned.
+- Email domain validation does not verify ownership of university email accounts.
+- The matching module is integrated with the State Pattern to transition open items to matched.
+- Automated item reporting and search tests have been implemented and successfully passed.
 
 The current API is intended for local development and testing, not production use.
 
@@ -617,74 +856,3 @@ The current API is intended for local development and testing, not production us
 ## Team
 
 Service Seven has seven members in these roles: project manager, business analyst, QA / test engineer, system architect, back-end developer, front-end developer and UX/UI designer, value / finance analyst.
-
-### Image Upload
-
-- POST /items/upload-image: Upload an item image.
-- Authentication is required.
-- Supported formats: JPEG, PNG, WEBP.
-- Maximum file size: 5 MB.
-- The endpoint returns an image_url to use when creating an item.
-- GET /items/images/{filename}: Retrieve an uploaded item image.
-- Sensitive item images are accessible only to officers and administrators.
-- Images are stored locally in backend/uploads/ and excluded from Git.
-- Officer and administrator item details include qr_code, storage_location, retention_until and image_url.
-
-
-### Item Search and Input Validation
-
-GET /items supports the following optional query parameters:
-
-- category: Filter by category ID.
-- location: Filter by location ID.
-- date_from: Filter by minimum event date.
-- date_to: Filter by maximum event date.
-
-Dates must use YYYY-MM-DD format.
-Invalid date ranges return HTTP 400.
-
-Registration and item validation:
-- Registration accepts only @istinye.edu.tr and @stu.istinye.edu.tr email domains.
-- Empty or whitespace-only item descriptions are rejected.
-- Future event dates are rejected.
-- Invalid input returns HTTP 422.
-
-Sensitive categories:
-- ID Cards and Wallets are sensitive categories.
-- Wallets have a retention period of 30 days.
-- Sensitive item information remains hidden in public listings.
-
-### QR-Based Handover
-
-`POST /claims/{claim_id}/handover`
-
-- Accessible only to officers and administrators.
-- Requires an approved claim and a valid QR code.
-- Accepts `qr_code` (required) and `handover_note` (optional).
-- Returns HTTP 201 with `handover_id` and `handover_date`.
-- Returns HTTP 400 for an incorrect QR code.
-- Returns HTTP 409 for invalid claim status or repeated handover.
-- Records the handover and updates the item status to `returned` within a database transaction.
-- Prevents duplicate and concurrent handovers.
-
-### State Design Pattern
-
-The item lifecycle is managed through `ItemContext` and concrete state classes in `backend/item_state.py`.
-
-Supported states: `open`, `matched`, `claimed`, `returned`, and `closed`.
-
-The State Pattern is integrated into claim creation, claim approval, and handover operations. Invalid state transitions are rejected.
-
-Matching module integration remains pending.
-
-### Testing
-
-Run the State Pattern unit tests from the backend directory:
-
-`python -m unittest test_item_state -v`
-
-Test results:
-- All 10 State Pattern unit tests passed.
-- Claim creation, approval, and handover regression tests passed.
-- Concurrent handover testing passed before State Pattern integration.
-- Successful handover records and returned item status were verified in MySQL.

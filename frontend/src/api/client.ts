@@ -311,6 +311,41 @@ export const handOverClaim = (claimId: number, qr_code: string, handover_note?: 
     method: 'POST',
     body: JSON.stringify({ qr_code, handover_note: handover_note || undefined }),
   })
+// ---------- Matches ----------
+
+// A found item that may match a lost report.
+// Sensitive items come like in GET /items: the category name as the title and no photo.
+export type MatchItem = Pick<
+  Item,
+  'item_id' | 'title' | 'category_name' | 'location_name' | 'building' | 'event_date' | 'color' | 'image_url' | 'is_sensitive' | 'status'
+>
+
+export type Match = {
+  match_id: number
+  match_score: number // 0 to 100
+  status: string
+  item: MatchItem
+}
+
+// Used only when the backend is not running
+const SAMPLE_MATCHES: Match[] = [
+  { match_id: 1, match_score: 81, status: 'pending', item: SAMPLE_ITEMS[1] },
+  { match_id: 2, match_score: 58, status: 'pending', item: SAMPLE_ITEMS[2] },
+]
+
+// GET /items/{id}/matches (Enes). id is a lost report. Highest score first.
+export async function getMatches(reportId: number): Promise<Match[]> {
+  let res: Response
+  try {
+    res = await request(`/items/${reportId}/matches`)
+  } catch {
+    console.warn(`Backend not reachable, using sample data for /items/${reportId}/matches`)
+    return SAMPLE_MATCHES
+  }
+  if (res.status === 401) throw new Error(SESSION_EXPIRED)
+  if (!res.ok) throw new Error(await errorMessage(res))
+  return res.json()
+}
 
 // ---------- Categories with storage period ----------
 
