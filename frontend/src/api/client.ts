@@ -56,15 +56,14 @@ async function errorMessage(res: Response) {
 
 // ---------- Categories and locations ----------
 
-// Used only when the backend is not running (same as backend/seed.sql)
-const SAMPLE_CATEGORIES: Option[] = [
-  { id: 1, name: 'Electronics' }, { id: 2, name: 'Books' }, { id: 3, name: 'Clothing' },
-  { id: 4, name: 'Bags' }, { id: 5, name: 'Keys' }, { id: 6, name: 'ID Cards' },
-  { id: 7, name: 'Accessories' }, { id: 8, name: 'Other' },
-]
-const SAMPLE_LOCATIONS: Option[] = [
-  { id: 1, name: 'Library' }, { id: 2, name: 'Classroom' },
-]
+// When a list or an item cannot be loaded, the page gets an empty result and
+// this event tells the layout to show an error message (see ServerError).
+export const LOAD_ERROR_EVENT = 'findit:load-error'
+
+function reportLoadError(path: string) {
+  console.warn(`Could not load ${path}`)
+  window.dispatchEvent(new Event(LOAD_ERROR_EVENT))
+}
 
 type Row = Record<string, unknown>
 // The backend field names are not final yet, so accept a few common ones
@@ -75,22 +74,22 @@ function toOptions(rows: Row[], idKey: string, nameKey: string): Option[] {
   }))
 }
 
-async function getList(path: string, idKey: string, nameKey: string, fallback: Option[]) {
+async function getList(path: string, idKey: string, nameKey: string): Promise<Option[]> {
   try {
     const res = await fetch(`${API_URL}${path}`)
     if (!res.ok) throw new Error()
     return toOptions((await res.json()) as Row[], idKey, nameKey)
   } catch {
-    console.warn(`Backend not reachable, using sample data for ${path}`)
-    return fallback
+    reportLoadError(path)
+    return []
   }
 }
 
 export const getCategories = () =>
-  getList('/categories', 'category_id', 'category_name', SAMPLE_CATEGORIES)
+  getList('/categories', 'category_id', 'category_name')
 
 export const getLocations = () =>
-  getList('/locations', 'location_id', 'location_name', SAMPLE_LOCATIONS)
+  getList('/locations', 'location_id', 'location_name')
 
 // ---------- Items ----------
 
@@ -122,46 +121,14 @@ export type Item = {
   retention_until?: string | null
 }
 
-// Used only when the backend is not running
-const SAMPLE_ITEMS: Item[] = [
-  {
-    item_id: 1, user_id: 1, category_id: 1, location_id: 1,
-    title: 'Blue Headphones', description: 'Over-ear headphones found on a desk on the second floor.',
-    item_type: 'found', color: 'Blue', brand: 'Sony', event_date: '2026-11-28', image_url: null,
-    status: 'open', created_at: '2026-11-28T10:00:00', category_name: 'Electronics',
-    is_sensitive: false, location_name: 'Library', building: 'Unknown',
-  },
-  {
-    item_id: 2, user_id: 1, category_id: 6, location_id: 2,
-    title: 'ID Cards', description: 'Sensitive item information is hidden.',
-    item_type: 'found', color: 'White', brand: null, event_date: '2026-11-27', image_url: null,
-    status: 'open', created_at: '2026-11-27T14:30:00', category_name: 'ID Cards',
-    is_sensitive: true, location_name: 'Classroom', building: 'Unknown',
-  },
-  {
-    item_id: 3, user_id: 1, category_id: 4, location_id: 2,
-    title: 'Black Backpack', description: 'Black backpack left under a chair after the lecture.',
-    item_type: 'found', color: 'Black', brand: null, event_date: '2026-11-26', image_url: null,
-    status: 'open', created_at: '2026-11-26T16:15:00', category_name: 'Bags',
-    is_sensitive: false, location_name: 'Classroom', building: 'Unknown',
-  },
-  {
-    item_id: 4, user_id: 1, category_id: 7, location_id: 1,
-    title: 'Black Wallet', description: 'I lost my black wallet in the library.',
-    item_type: 'lost', color: 'Black', brand: null, event_date: '2026-11-27', image_url: null,
-    status: 'open', created_at: '2026-11-27T09:00:00', category_name: 'Accessories',
-    is_sensitive: false, location_name: 'Library', building: 'Unknown',
-  },
-]
-
 export async function getItems(): Promise<Item[]> {
   try {
     const res = await fetch(`${API_URL}/items`)
     if (!res.ok) throw new Error()
     return (await res.json()) as Item[]
   } catch {
-    console.warn('Backend not reachable, using sample data for /items')
-    return SAMPLE_ITEMS
+    reportLoadError('/items')
+    return []
   }
 }
 
@@ -176,8 +143,8 @@ export async function getItem(id: number): Promise<Item | null> {
     if (!res.ok) throw new Error()
     return (await res.json()) as Item
   } catch {
-    console.warn(`Backend not reachable, using sample data for /items/${id}`)
-    return SAMPLE_ITEMS.find((i) => i.item_id === id) ?? null
+    reportLoadError(`/items/${id}`)
+    return null
   }
 }
 
@@ -327,20 +294,14 @@ export type Match = {
   item: MatchItem
 }
 
-// Used only when the backend is not running
-const SAMPLE_MATCHES: Match[] = [
-  { match_id: 1, match_score: 81, status: 'pending', item: SAMPLE_ITEMS[1] },
-  { match_id: 2, match_score: 58, status: 'pending', item: SAMPLE_ITEMS[2] },
-]
-
 // GET /items/{id}/matches (Enes). id is a lost report. Highest score first.
 export async function getMatches(reportId: number): Promise<Match[]> {
   let res: Response
   try {
     res = await request(`/items/${reportId}/matches`)
   } catch {
-    console.warn(`Backend not reachable, using sample data for /items/${reportId}/matches`)
-    return SAMPLE_MATCHES
+    reportLoadError(`/items/${reportId}/matches`)
+    return []
   }
   if (res.status === 401) throw new Error(SESSION_EXPIRED)
   if (!res.ok) throw new Error(await errorMessage(res))
