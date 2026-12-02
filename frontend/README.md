@@ -4,7 +4,7 @@ React + TypeScript + Vite + Tailwind CSS + React Router.
 
 ## Run locally
 
-Requires Node.js 18 or newer.
+Requires Node.js 20.19 or newer (or 22.12 or newer).
 
 ```bash
 cd frontend
@@ -17,8 +17,9 @@ The app runs at http://localhost:5173.
 ## Backend
 
 The frontend calls the FastAPI backend at http://127.0.0.1:8000 (set in `src/api/client.ts`).
-Start the backend first (see the main README). If the backend is not running,
-the category and location lists fall back to sample data.
+Start the backend first (see the main README). The frontend has no sample data.
+If the backend cannot be reached, the lists stay empty and a red message with a
+"Try again" button is shown under the menu.
 
 ## Login
 
