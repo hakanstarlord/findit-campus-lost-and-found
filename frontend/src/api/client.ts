@@ -368,6 +368,13 @@ export const disposeItem = (itemId: number, disposal_outcome: DisposalOutcome) =
     body: JSON.stringify({ disposal_outcome }),
   })
 
+// PATCH /items/{id}/storage (officer/admin, found items only)
+export const updateStorage = (itemId: number, storage_location: string) =>
+  send<{ storage_location: string }>(`/items/${itemId}/storage`, {
+    method: 'PATCH',
+    body: JSON.stringify({ storage_location }),
+  })
+
 // ---------- Admin settings ----------
 
 export type CampusLocation = { location_id: number; location_name: string; building: string | null }

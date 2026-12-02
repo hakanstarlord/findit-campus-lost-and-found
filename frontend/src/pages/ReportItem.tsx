@@ -112,8 +112,8 @@ export default function ReportItem({ type }: { type: 'lost' | 'found' }) {
         <p className="text-muted mt-2">{t.doneText}</p>
       <div className="flex justify-center gap-3 mt-6">
           {type === 'found' && staff && newId > 0 && (
-            <Link to={`/staff/items/${newId}/label`} className="inline-flex bg-primary text-white font-semibold rounded-lg h-12 px-6 items-center">
-              Print QR label
+            <Link to={`/items/${newId}`} className="inline-flex bg-primary text-white font-semibold rounded-lg h-12 px-6 items-center">
+              Set shelf and print label
             </Link>
           )}
           <Link to="/" className="inline-flex border border-line bg-white text-ink font-semibold rounded-lg h-12 px-6 items-center">Back to home</Link>
