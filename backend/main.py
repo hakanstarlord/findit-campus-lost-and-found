@@ -1648,9 +1648,7 @@ def mark_notification_read(
 class ItemDispose(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    disposal_type: Literal["disposed", "donated", "handed_to_authority"]
-    disposal_note: Optional[str] = Field(default=None, max_length=2000)
-
+    disposal_outcome: Literal["donated", "destroyed", "handed_to_authority"]
 
 class CategoryCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -1700,6 +1698,7 @@ def get_retention_due(
                 i.status,
                 i.event_date,
                 i.retention_until,
+                i.storage_location,
                 c.category_name,
                 c.is_sensitive,
                 l.location_name,
@@ -1767,7 +1766,7 @@ def dispose_item(
                 detail="Retention period has not expired yet",
             )
 
-        if bool(item["is_sensitive"]) and payload.disposal_type != "handed_to_authority":
+        if bool(item["is_sensitive"]) and payload.disposal_outcome != "handed_to_authority":
             raise HTTPException(
                 status_code=400,
                 detail="Sensitive items must be handed_to_authority",
@@ -1795,20 +1794,13 @@ def dispose_item(
             raise HTTPException(status_code=409, detail=str(exc))
 
         cursor.execute(
-            "UPDATE items SET status = %s WHERE item_id = %s",
-            (new_status, item_id),
-        )
-        cursor.execute(
             """
-            INSERT INTO disposals (item_id, officer_id, disposal_type, disposal_note)
-            VALUES (%s, %s, %s, %s)
+            UPDATE items
+            SET status = %s,
+                disposal_outcome = %s
+            WHERE item_id = %s
             """,
-            (
-                item_id,
-                current_user["user_id"],
-                payload.disposal_type,
-                payload.disposal_note,
-            ),
+            (new_status, payload.disposal_outcome, item_id),
         )
         connection.commit()
 
@@ -1816,7 +1808,7 @@ def dispose_item(
             "message": "Item disposed successfully",
             "item_id": item_id,
             "status": new_status,
-            "disposal_type": payload.disposal_type,
+            "disposal_outcome": payload.disposal_outcome,
         }
 
     except Exception:
@@ -1826,7 +1818,6 @@ def dispose_item(
     finally:
         cursor.close()
         connection.close()
-
 
 @app.get("/dashboard/stats")
 def get_dashboard_stats(

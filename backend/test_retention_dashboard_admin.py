@@ -74,6 +74,36 @@ def test_retention_due_requires_officer_or_admin(client):
     assert res.status_code == 403
 
 
+def test_retention_due_includes_storage_location(client, monkeypatch):
+    main.app.dependency_overrides[get_current_user] = lambda: _as_user(2, "officer")
+    fake_cursor = FakeCursor(
+        fetchall_seq=[
+            [
+                {
+                    "item_id": 4,
+                    "title": "Blue Umbrella",
+                    "status": "open",
+                    "event_date": date.today() - timedelta(days=35),
+                    "retention_until": date.today() - timedelta(days=5),
+                    "storage_location": "Shelf B-2",
+                    "category_name": "Accessories",
+                    "is_sensitive": 0,
+                    "location_name": "Main Library",
+                    "building": "Block A",
+                }
+            ]
+        ]
+    )
+    monkeypatch.setattr(main, "get_db_connection", lambda: FakeConnection(fake_cursor))
+
+    res = client.get("/retention/due")
+    assert res.status_code == 200
+    data = res.json()
+    assert len(data) == 1
+    assert data[0]["storage_location"] == "Shelf B-2"
+    assert data[0]["is_sensitive"] is False
+
+
 def test_dispose_rejects_unexpired_item_with_409(client, monkeypatch):
     main.app.dependency_overrides[get_current_user] = lambda: _as_user(2, "officer")
     future_date = date.today() + timedelta(days=5)
@@ -90,7 +120,7 @@ def test_dispose_rejects_unexpired_item_with_409(client, monkeypatch):
     )
     monkeypatch.setattr(main, "get_db_connection", lambda: FakeConnection(fake_cursor))
 
-    res = client.patch("/items/1/dispose", json={"disposal_type": "disposed"})
+    res = client.patch("/items/1/dispose", json={"disposal_outcome": "destroyed"})
     assert res.status_code == 409
 
 
@@ -110,7 +140,7 @@ def test_dispose_blocks_sensitive_item_unless_handed_to_authority(client, monkey
     )
     monkeypatch.setattr(main, "get_db_connection", lambda: FakeConnection(fake_cursor))
 
-    res = client.patch("/items/1/dispose", json={"disposal_type": "donated"})
+    res = client.patch("/items/1/dispose", json={"disposal_outcome": "donated"})
     assert res.status_code == 400
 
 
@@ -134,10 +164,11 @@ def test_dispose_closes_expired_item_via_state_pattern(client, monkeypatch):
 
     res = client.patch(
         "/items/1/dispose",
-        json={"disposal_type": "handed_to_authority", "disposal_note": "Delivered to police"},
+        json={"disposal_outcome": "handed_to_authority"},
     )
     assert res.status_code == 200
     assert res.json()["status"] == "closed"
+    assert res.json()["disposal_outcome"] == "handed_to_authority"
     assert fake_conn.committed is True
 
 
