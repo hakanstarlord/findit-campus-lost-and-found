@@ -45,6 +45,7 @@ backend/
     item_state.py
     test_item_state.py
     test_items_api.py
+    test_claims_handover_api.py
     test_matching.py
     test_matching_notifications.py
     schema.sql
@@ -784,6 +785,51 @@ Run all automated tests from the backend directory:
 ```bash
 python -m pytest -v
 ```
+### Claim, Verification and Handover Testing
+
+75 new automated API tests were added in
+`test_claims_handover_api.py` for Issue #13.
+
+The tests cover:
+
+- Claim creation with ownership proof.
+- Claim listing and detail access.
+- Claim approval and rejection.
+- Role-based authorization.
+- QR-based handover.
+- Invalid QR and duplicate handover prevention.
+- State Pattern transitions.
+- Input validation.
+- Database commit and rollback behavior.
+
+Automated test results (2 December 2026):
+
+- Existing tests: 61 passed.
+- New tests: 75 passed.
+- Total: 136 passed, 0 failed.
+- One existing Starlette/httpx deprecation warning.
+
+### Manual MySQL Integration Testing
+
+The following operations were verified using Swagger
+and the local MySQL database:
+
+- Found item creation: 201 Created.
+- Claim submission: 201 Created.
+- Claim approval: 200 OK.
+- Item state transition to claimed.
+- Invalid QR rejection: 400 Bad Request.
+- Successful handover: 201 Created.
+- Duplicate handover prevention: 409 Conflict.
+- Final item state: returned.
+- Storage location update: 200 OK.
+
+Automated API tests use mocked database connections.
+Manual integration checks use the real MySQL database.
+
+Storage location is updated successfully through the
+dedicated PATCH endpoint. Its behavior during initial
+item creation requires further review.
 
 ## Frontend integration
 
