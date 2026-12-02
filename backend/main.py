@@ -386,6 +386,7 @@ def get_item_matches(
                 i.title,
                 i.event_date,
                 i.image_url,
+                i.color,
                 i.status AS item_status,
                 c.category_name,
                 c.is_sensitive,
@@ -417,6 +418,7 @@ def get_item_matches(
                     "item": {
                         "item_id": row["item_id"],
                         "title": title,
+                        "color": row["color"],
                         "category_name": row["category_name"],
                         "location_name": row["location_name"],
                         "building": row["building"],
