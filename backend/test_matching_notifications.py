@@ -157,6 +157,7 @@ def test_get_item_matches_returns_nested_item_and_masks_sensitive_for_owner(clie
                     "match_score": 87.5,
                     "match_status": "pending",
                     "item_id": 12,
+                    "color": "Black",
                     "title": "Black Leather Wallet",
                     "event_date": date(2026, 11, 27),
                     "image_url": "/items/images/2_secret.jpg",

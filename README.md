@@ -47,6 +47,7 @@ backend/
     test_items_api.py
     test_matching.py
     test_matching_notifications.py
+    test_retention_dashboard_admin.py
     schema.sql
     seed.sql
     requirements.txt
