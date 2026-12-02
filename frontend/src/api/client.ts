@@ -56,6 +56,15 @@ async function errorMessage(res: Response) {
 
 // ---------- Categories and locations ----------
 
+// When a list or an item cannot be loaded, the page gets an empty result and
+// this event tells the layout to show an error message (see ServerError).
+export const LOAD_ERROR_EVENT = 'findit:load-error'
+
+function reportLoadError(path: string) {
+  console.warn(`Could not load ${path}`)
+  window.dispatchEvent(new Event(LOAD_ERROR_EVENT))
+}
+
 type Row = Record<string, unknown>
 // The backend field names are not final yet, so accept a few common ones
 function toOptions(rows: Row[], idKey: string, nameKey: string): Option[] {
@@ -71,7 +80,7 @@ async function getList(path: string, idKey: string, nameKey: string): Promise<Op
     if (!res.ok) throw new Error()
     return toOptions((await res.json()) as Row[], idKey, nameKey)
   } catch {
-    console.warn(`Could not load ${path}`)
+    reportLoadError(path)
     return []
   }
 }
@@ -118,7 +127,7 @@ export async function getItems(): Promise<Item[]> {
     if (!res.ok) throw new Error()
     return (await res.json()) as Item[]
   } catch {
-    console.warn('Could not load /items')
+    reportLoadError('/items')
     return []
   }
 }
@@ -134,7 +143,7 @@ export async function getItem(id: number): Promise<Item | null> {
     if (!res.ok) throw new Error()
     return (await res.json()) as Item
   } catch {
-    console.warn(`Could not load /items/${id}`)
+    reportLoadError(`/items/${id}`)
     return null
   }
 }
@@ -291,7 +300,7 @@ export async function getMatches(reportId: number): Promise<Match[]> {
   try {
     res = await request(`/items/${reportId}/matches`)
   } catch {
-    console.warn(`Could not load /items/${reportId}/matches`)
+    reportLoadError(`/items/${reportId}/matches`)
     return []
   }
   if (res.status === 401) throw new Error(SESSION_EXPIRED)
