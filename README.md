@@ -102,7 +102,8 @@ The database ER diagram is available in the `docs/` folder.
 
 Make sure the following tools are installed:
 
-- Python 3.10 or newer
+- Python 3.11 or newer
+- Node.js 20.19+ or 22.12+ (required for Vite)
 - MySQL Server 8.0 or newer
 - MySQL Workbench
 - Git
