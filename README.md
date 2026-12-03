@@ -812,6 +812,38 @@ Automated test results (2 December 2026):
 
 ### Manual MySQL Integration Testing
 
+
+### Image Upload and Privacy Testing
+
+26 automated API tests were added in
+`backend/test_photo_upload_api.py` as part of Issue #19.
+
+The tests cover:
+
+- JPEG, PNG and WEBP image uploads.
+- MPO-to-JPEG conversion.
+- Empty, invalid and unsupported image files.
+- Original and processed image size limits (5 MB).
+- Maximum image resolution (50 megapixels).
+- EXIF and GPS metadata removal.
+- EXIF orientation correction.
+- Authentication and unique image filenames.
+- Public and sensitive image access permissions.
+- Missing and unlinked image handling.
+- Image response security headers.
+
+The tests use temporary files and mocked database connections
+without modifying existing uploads or MySQL records.
+
+Test results:
+
+- Existing tests: 149 passed.
+- New image API tests: 26 passed.
+- Total: 175 passed, 0 failed.
+- Execution time: 3.48 seconds.
+- One existing Starlette deprecation warning.
+
+
 The following operations were verified using Swagger
 and the local MySQL database:
 
