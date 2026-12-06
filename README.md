@@ -813,6 +813,9 @@ Run all automated tests from the backend directory:
 ```bash
 python -m pytest -v
 ```
+
+Result on `main` on 6 December 2026: 149 passed, 0 failed. The sections below describe the individual test runs.
+
 ### Claim, Verification and Handover Testing
 
 75 new automated API tests were added in
@@ -836,8 +839,6 @@ Automated test results (2 December 2026):
 - New tests: 75 passed.
 - Total: 136 passed, 0 failed.
 - One existing Starlette/httpx deprecation warning.
-
-Current result on `main` (6 December 2026), including the tests merged after this run: 149 passed, 0 failed.
 
 ### Manual MySQL Integration Testing
 
