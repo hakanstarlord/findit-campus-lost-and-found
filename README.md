@@ -318,6 +318,24 @@ Swagger API documentation:
 
 http://127.0.0.1:8000/docs
 
+### 9. Start the frontend
+
+Open a second terminal and keep the backend from step 8 running.
+
+From the repository root, run:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The application will be available at:
+
+http://localhost:5173
+
+The frontend calls the backend at http://127.0.0.1:8000. See [frontend/README.md](frontend/README.md) for details.
+
 ## Available API endpoints
 
 | Method | Endpoint | Access | Description |
@@ -819,6 +837,8 @@ Automated test results (2 December 2026):
 - Total: 136 passed, 0 failed.
 - One existing Starlette/httpx deprecation warning.
 
+Current result on `main` (6 December 2026), including the tests merged after this run: 149 passed, 0 failed.
+
 ### Manual MySQL Integration Testing
 
 The following operations were verified using Swagger
@@ -878,7 +898,6 @@ The authenticated user's ID and role can be retrieved using `GET /auth/me`.
 - Disposal outcomes are supported by the database.
 - Sample users are for development and testing only.
 - The seeded retention period is 365 days for all categories except ID Cards, which have a 30-day retention period.
-- Retention periods are set to 365 days for all categories except ID Cards, which have a 30-day retention period.
 
 ### Known limitations and remaining work
 

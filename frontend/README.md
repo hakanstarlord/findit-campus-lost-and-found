@@ -39,6 +39,9 @@ and `GET /auth/me`. After login the access token is kept in `localStorage` and s
 src/
   api/         API client and types
   auth/        auth context, useAuth hook, route guard
-  components/  Navbar, Layout, AuthShell
-  pages/       Login, Register, ReportLost
+  components/  Navbar, Layout, AuthShell, ItemCard, ItemImage, ClaimBadge, ServerError
+  pages/       Login, Register, Home, Browse, ItemDetail, ReportItem, MyReports,
+               ClaimRequest, MyClaims, StaffClaims, ClaimReview, QrLabel,
+               Dashboard, StorageLimit, AdminSettings, Notifications
+  utils/       date helpers
 ```
