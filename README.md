@@ -4,11 +4,9 @@ FindIt is a web application for reporting and recovering lost items on campus. S
 
 Term project for SWE307 Software Systems Analysis and Design (fall 2026), team **Service Seven**.
 
-> **Status:** In development. The initial database schema, sample data, ER diagram and backend API have been implemented. Authentication, item reporting, search, storage updates, ownership claims and QR-based handover are supported. Other planned features remain under development.
+> **Status:** Completed for the course submission (6 December 2026). All in-scope functions are implemented: registration and login with roles, lost and found item reports with photos, search and filters, rule-based matching with in-app notifications, ownership claims and officer verification, QR-based handover, retention and disposal of unclaimed items, the officer dashboard and the administrator settings. The project report, slides and video are submitted separately.
 
-## Planned scope
-
-Draft. The scope is fixed when the requirements analysis is finished.
+## Scope
 
 1. Registration and login with three roles: user (student or staff), lost-and-found officer, administrator
 2. Lost item reports: category, color, brand, location, date, description, photo
@@ -92,7 +90,7 @@ The database supports:
 - Sensitive category identification
 - Disposal outcomes for unclaimed items
 
-Student and staff are stored as separate database roles but belong to the same user role group in the planned application.
+Student and staff are stored as separate database roles but belong to the same user role group in the application.
 
 The database ER diagram is available in the `docs/` folder.
 
@@ -344,6 +342,18 @@ http://127.0.0.1:8000/docs
 | GET | `/claims/{claim_id}` | Claim owner, Officer, Admin | Retrieve claim details |
 | PATCH | `/claims/{claim_id}/verify` | Officer, Admin | Approve or reject a claim |
 | POST | `/claims/{claim_id}/handover` | Officer, Admin | Record QR-based handover |
+| GET | `/items/{item_id}/matches` | Report owner, Officer, Admin | List candidate matches for an item report |
+| PATCH | `/items/{item_id}/dispose` | Officer, Admin | Record the disposal outcome and close an eligible found item |
+| GET | `/notifications/me` | Authenticated | List own notifications |
+| PATCH | `/notifications/read-all` | Authenticated | Mark all own notifications as read |
+| PATCH | `/notifications/{notification_id}/read` | Notification owner | Mark one notification as read |
+| GET | `/retention/due` | Officer, Admin | List open or matched found items whose retention deadline has been reached |
+| GET | `/dashboard/stats` | Officer, Admin | Retrieve storage, claim and handover statistics |
+| POST | `/categories` | Admin | Create a category |
+| PATCH | `/categories/{category_id}` | Admin | Update a category |
+| POST | `/locations` | Admin | Add a campus location |
+| GET | `/users` | Admin | List user accounts |
+| PATCH | `/users/{user_id}` | Admin | Update a user's role or active status |
 
 ## Authentication and Authorization
 
@@ -762,8 +772,6 @@ Supported states:
 
 The State Pattern is integrated into claim creation, claim approval, and handover operations. Invalid state transitions are rejected.
 
-Matching module integration with the State Pattern remains pending.
-
 ## Testing
 
 Run the State Pattern unit tests from the backend directory:
@@ -874,7 +882,8 @@ The authenticated user's ID and role can be retrieved using `GET /auth/me`.
 
 ### Known limitations and remaining work
 
-- Disposal workflows remain planned.
+- Expired found items without pending or approved claims can be closed through `PATCH /items/{item_id}/dispose`; items in sensitive categories can only be handed over to the authority.
+- The registration form asks the user to accept a privacy notice (KVKK), but the notice text itself is not yet included.
 - Email domain validation does not verify ownership of university email accounts.
 - The matching module is integrated with the State Pattern to transition open items to matched.
 - Automated item reporting and search tests have been implemented and successfully passed.
